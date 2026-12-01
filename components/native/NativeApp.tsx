@@ -15,7 +15,7 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   Briefcase, CheckCircle2, ChevronDown, ChevronRight, Facebook, FileText, Globe, Headphones, Home, LogOut, Mail, Menu, MessageCircle, Moon, MoreHorizontal,
-  RefreshCw, Send, Settings, ShieldCheck, Sparkles, Sun, User, UserCircle, X, Youtube, Zap,
+  LayoutGrid, Power, RefreshCw, Send, Settings, ShieldCheck, Sparkles, Sun, User, UserCircle, X, Youtube, Zap,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { copyText, openLink } from '../../lib/nativeBridge';
@@ -45,7 +45,7 @@ type Info = {
   expiry_date?: string; days_left?: number; bound_ip?: string | null; hostname?: string; per_customer?: boolean; activate_url?: string;
 };
 type Auto = '' | 'busy' | 'ok' | 'locked' | 'device_locked' | 'ipv6' | 'vpn_on' | 'expired' | 'error';
-type Tab = 'home' | 'account' | 'setup' | 'reseller' | 'more' | 'admin';
+type Tab = 'home' | 'account' | 'setup' | 'reseller' | 'more' | 'admin' | 'services';
 
 const THEMES: Record<Theme, Record<string, string>> = {
   light: { '--bg': '#f3f5fc', '--card': '#ffffff', '--line': '#e4e8f5', '--ink': '#161c3a', '--mut': '#6f7798', '--soft': '#edf0fb', '--glass': 'rgba(255,255,255,0.82)', '--shadow': '0 10px 30px rgba(70,84,160,0.10)' },
@@ -72,10 +72,10 @@ const FAQ: [string, string][] = [
   ['Is there a free trial?', 'Yes. Create a customer account and try it before you pay.'],
 ];
 const LEGAL: [string, string][] = [
-  ['Terms of Service', 'Standard B2B Reseller License.'],
-  ['Privacy Policy', 'Strict zero-log telemetry on user DNS traffic.'],
-  ['Refund Policy', 'Unused wallet balance is 100% refundable within 24h.'],
-  ['Service SLA', '99.98% guaranteed uptime for enterprise proxies.'],
+  ['Privacy Policy', '/privacy/'],
+  ['Terms of Service', '/terms/'],
+  ['Refund Policy', '/refund/'],
+  ['Delete my account', '/account-deletion/'],
 ];
 
 const CSS = `
@@ -333,14 +333,15 @@ export default function NativeApp() {
   const vars = THEMES[theme] as React.CSSProperties;
   if (!ready) return <div style={vars} className="h-[100dvh] bg-[var(--bg)]" />;
 
+  const logged = !!token;
+  const customerOnly = logged && !staff; // a customer must not see the Reseller tab
   const tabs: [Tab, string, React.ReactNode][] = [
     ['home', 'Home', <Home key="h" className="h-[22px] w-[22px]" />],
     ['account', 'Account', <User key="a" className="h-[22px] w-[22px]" />],
     ['setup', 'Setup', <Settings key="s" className="h-[22px] w-[22px]" />],
-    ['reseller', 'Reseller', <Briefcase key="r" className="h-[22px] w-[22px]" />],
+    ...(customerOnly ? ([['services', 'Services', <LayoutGrid key="sv" className="h-[22px] w-[22px]" />]] as [Tab, string, React.ReactNode][]) : ([['reseller', 'Reseller', <Briefcase key="r" className="h-[22px] w-[22px]" />]] as [Tab, string, React.ReactNode][])),
     ['more', 'More', <MoreHorizontal key="m" className="h-[22px] w-[22px]" />],
   ];
-  const logged = !!token;
   const active = !!(info?.found && info.valid && !info.blocked);
 
   // ---------- pieces ----------
@@ -358,6 +359,28 @@ export default function NativeApp() {
 
   const HomeTab = (
     <div className="mh-in">
+      {logged && info?.found && Capacitor.getPlatform() === 'android' ? (
+        <div className="mb-4 overflow-hidden rounded-[28px] border border-[var(--line)] bg-[var(--card)] p-5 text-center shadow-[var(--shadow)]">
+          <div className="flex items-center justify-between gap-2 text-left">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">•••• {info.phone_hint}</div>
+              <div className="text-sm font-black">{info.valid ? <><span className="text-lg">{info.days_left}</span> days left</> : 'Not active'} <span className="font-semibold text-[var(--mut)]">· ends {info.expiry_date}</span></div>
+            </div>
+            <span className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-black ${active ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'}`}>{info.blocked ? 'blocked' : info.status}</span>
+          </div>
+          <button
+            aria-label={wgUp ? 'Disconnect VPN' : 'Connect VPN'}
+            disabled={!active || wgBusy === 'toggle'}
+            onClick={() => { tap(); wgToggle(); }}
+            className={`mx-auto mt-6 grid h-44 w-44 place-items-center rounded-full text-white transition active:scale-95 disabled:opacity-60 ${wgUp ? 'bg-gradient-to-br from-emerald-400 to-green-600 shadow-[0_0_0_10px_rgba(16,185,129,0.15),0_18px_40px_rgba(16,185,129,0.45)]' : 'bg-gradient-to-br from-sky-400 to-indigo-600 shadow-[0_0_0_10px_rgba(99,102,241,0.15),0_18px_40px_rgba(79,70,229,0.45)]'}`}
+          >
+            <span className="flex flex-col items-center gap-2"><Power className="h-16 w-16" strokeWidth={2.4} /><span className="text-sm font-black tracking-wide">{wgBusy === 'toggle' ? 'Please wait…' : wgUp ? 'CONNECTED' : 'TAP TO CONNECT'}</span></span>
+          </button>
+          <div className="mt-4 text-xs font-semibold text-[var(--mut)]">{wgMsg || (active ? (wgUp ? 'Tap the button to disconnect.' : 'Allow the VPN permission the first time.') : 'Your subscription is not active. Please renew.')}</div>
+          {!active && <button className={`${primary} mt-3`} onClick={() => wa(waBd, `Hello, I want to renew.${idTxt}`)}><MessageCircle className="h-4 w-4" />Renew on WhatsApp</button>}
+          {info.hostname && <button className={`${ghost} mt-4`} onClick={() => copy(info.hostname || '', 'DNS hostname copied')}>Copy DNS hostname</button>}
+        </div>
+      ) : (
       <div className="relative mb-4 overflow-hidden rounded-[28px] bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-6 text-white shadow-xl shadow-indigo-500/30">
         <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
         <div className="pointer-events-none absolute -bottom-12 -left-8 h-40 w-40 rounded-full bg-cyan-300/20 blur-2xl" />
@@ -390,6 +413,7 @@ export default function NativeApp() {
           </div>
         )}
       </div>
+      )}
 
       <div className="mb-3 space-y-3">{notices.slice(0, 2).map((n) => (<NoticeCard key={n.id} kind={n.kind} title={n.title} body={n.body} />))}</div>
 
@@ -411,6 +435,7 @@ export default function NativeApp() {
         </div>
       </div>
 
+      {!(logged && info?.found) && (<>
       {!isIos && (
         <>
           <div className="mb-2 mt-2 px-1 text-lg font-black">Expat package rates</div>
@@ -458,10 +483,11 @@ export default function NativeApp() {
           </div>
         ))}
       </div>
+      </>)}
     </div>
   );
 
-  const LoginForm = <LoginCard onToken={saveToken} />;
+  const LoginForm = <LoginCard onToken={(t) => { saveToken(t); setTab('home'); }} />;
 
   const AccountTab = (
     <div className="mh-in">
@@ -570,6 +596,20 @@ export default function NativeApp() {
     </div>
   );
 
+  const ServicesTab = (() => {
+    const sc = parseContent(site.site_content);
+    const ids = orderedIds(sc);
+    const blocks = (sc.custom || []).filter((c) => ids.includes(c.id));
+    const hasGrid = !!(sc.services && sc.services.on !== false && (sc.services.items || []).length);
+    return (
+      <div className="mh-in">
+        <ServicesGrid sc={sc} dark={theme === 'dark'} onLink={(u) => openLink(u)} />
+        {blocks.length > 0 && <div className="mb-4 space-y-6 [&_section]:!px-0">{blocks.map((c) => (<CustomBlock key={c.id} c={c} dark={theme === 'dark'} />))}</div>}
+        {!hasGrid && !blocks.length && <div className={card}><div className="font-black">More services are coming soon</div><p className="mt-1 text-sm text-[var(--mut)]">Ask support on WhatsApp about SIM, NID, passport and other services.</p><button className={`${primary} mt-3`} onClick={() => wa(waBd, `Hello MaheHub, I want to know about your other services.${idTxt}`)}><MessageCircle className="h-4 w-4" />Ask on WhatsApp</button></div>}
+      </div>
+    );
+  })();
+
   const MoreTab = (() => {
     const Row = ({ icon, color, label, sub, onClick }: { icon: React.ReactNode; color: string; label: string; sub?: string; onClick: () => void }) => (
       <button onClick={() => { tap(); onClick(); }} className="mh-press flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-[var(--soft)]">
@@ -605,15 +645,8 @@ export default function NativeApp() {
         </div>
         <div className={`${card} !p-2`}>
           <div className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">Legal</div>
-          {LEGAL.map(([t, d], i) => (
-            <div key={t} className="rounded-2xl">
-              <button className="mh-press flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-[var(--soft)]" onClick={() => { tap(); setLegalOpen(legalOpen === i ? -1 : i); }}>
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-500/15 text-slate-500"><FileText className="h-5 w-5" /></span>
-                <span className="flex-1 text-sm font-black">{t}</span>
-                <ChevronDown className={`h-4 w-4 text-[var(--mut)] transition-transform ${legalOpen === i ? 'rotate-180' : ''}`} />
-              </button>
-              {legalOpen === i && <p className="px-4 pb-4 pl-[68px] text-xs text-[var(--mut)]">{d}</p>}
-            </div>
+          {LEGAL.map(([t, u]) => (
+            <Row key={t} icon={<FileText className="h-5 w-5" />} color="bg-slate-500/15 text-slate-500" label={t} onClick={() => openLink(SITE.replace(/\/$/, '') + u)} />
           ))}
         </div>
         <button className={`${ghost} mb-3`} onClick={() => openLink(SITE)}><Globe className="h-4 w-4" />Open website</button>
@@ -622,7 +655,7 @@ export default function NativeApp() {
     );
   })();
 
-  const titles: Record<Tab, string> = { home: 'MaheHub', account: 'Account', setup: 'Setup', reseller: 'Reseller', more: 'More', admin: 'Admin' };
+  const titles: Record<Tab, string> = { home: 'MaheHub', account: 'Account', setup: 'Setup', reseller: 'Reseller', more: 'More', admin: 'Admin', services: 'Services' };
 
   return (
     <div style={vars} className="relative flex h-[100dvh] flex-col bg-[var(--bg)] text-[var(--ink)]">
@@ -710,8 +743,9 @@ export default function NativeApp() {
           {tab === 'account' && AccountTab}
           {tab === 'setup' && SetupTab}
           {tab === 'more' && MoreTab}
+          {tab === 'services' && ServicesTab}
           {tab === 'admin' && <div className="-mx-4"><ResellerPanel adminOnly initialDark={theme === 'dark'} onLogout={() => go('more')} onStorefront={() => go('home')} /></div>}
-          {tab === 'reseller' && <div className="-mx-4 -mt-2"><ResellerPanel initialDark={theme === 'dark'} onLogout={() => go('home')} onStorefront={() => go('home')} /></div>}
+          {tab === 'reseller' && <div className="-mx-4"><ResellerPanel initialDark={theme === 'dark'} onLogout={() => go('home')} onStorefront={() => go('home')} /></div>}
         </div>
       </main>
 
