@@ -17,6 +17,7 @@ import { CustomerAccess, parsePlans, cleanPhone } from './Storefront';
 import { CustomBlock, MediaView } from './SiteBlocks';
 import { B2BRequestForm, B2BDocs } from './B2BRequest';
 import PopupNotice from './PopupNotice';
+import ServicesGrid from './ServicesGrid';
 import { parseContent, orderedIds, tx, themeCss, embedFor, DEFAULT_BRAND } from '../lib/siteContent';
 import { supabase } from '../lib/supabase';
 import NoticeCard from './NoticeCard';
@@ -1589,6 +1590,7 @@ export default function MaheHubEnterpriseSystem({ initialView = 'store' }: { ini
           </section>
           </div>)}
 
+          <div style={{ order: -1 }} className="mx-auto w-full max-w-6xl px-4 pt-6"><ServicesGrid sc={sc} dark={theme === 'dark'} /></div>
           {(sc.custom || []).filter((c) => orderedIds(sc).includes(c.id)).map((c) => (<div key={c.id} style={{ order: ord(c.id) }}><CustomBlock c={c} dark={theme === 'dark'} /></div>))}
           {!customerHome && (<>
           {/* RESELLER OPPORTUNITY */}

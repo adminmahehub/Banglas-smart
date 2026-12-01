@@ -148,6 +148,7 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
     if (Object.keys(hr).length) o.hero = hr;
     const tx: any = {}; for (const [k, v] of Object.entries(c.text || {})) if (v && v.trim()) tx[k] = v;
     if (Object.keys(tx).length) o.text = tx;
+    if (c.services && (c.services.items || []).some((i) => i.name.trim() && i.url.trim())) o.services = { on: c.services.on !== false, title: c.services.title || undefined, items: (c.services.items || []).filter((i) => i.name.trim() && i.url.trim()) };
     const isDefaultOrder = JSON.stringify(ids) === JSON.stringify(BUILTIN.map((b) => b.id));
     if (!isDefaultOrder) o.order = ids;
     if ((c.hidden || []).length) o.hidden = c.hidden;
@@ -158,7 +159,7 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
 
   async function save() {
     // refuse links that the website would not show
-    for (const [label, u] of [['logo', c.brand?.logo], ['hero background', c.hero?.bg_image], ['hero video', c.hero?.video], ['hero picture', c.hero?.image], ['iPhone video', c.setup?.ios_video], ['popup picture', c.popup?.image], ['popup button', c.popup?.button_url], ['Android video', c.setup?.android_video]] as const) {
+    for (const [label, u] of [['logo', c.brand?.logo], ['hero background', c.hero?.bg_image], ['hero video', c.hero?.video], ['hero picture', c.hero?.image], ['iPhone video', c.setup?.ios_video], ['popup picture', c.popup?.image], ['popup button', c.popup?.button_url], ...((c.services?.items || []).flatMap((i) => [['service icon (' + i.name + ')', i.icon], ['service link (' + i.name + ')', i.url]] as const)), ['Android video', c.setup?.android_video]] as const) {
       if (u && !safeUrl(u)) { alert(`The ${label} link must start with https://`); return; }
     }
     setBusy(true);
@@ -294,6 +295,31 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
           <div><label className="text-xs font-bold text-[var(--mut)]">Button text (optional)</label><input className={inp} value={c.popup?.button_text || ''} onChange={(e) => upd({ popup: { ...(c.popup || {}), button_text: e.target.value } })} /></div>
           <div><label className="text-xs font-bold text-[var(--mut)]">Button link (https://…)</label><input className={inp} value={c.popup?.button_url || ''} onChange={(e) => upd({ popup: { ...(c.popup || {}), button_url: e.target.value } })} /></div>
         </div>
+      </div>
+
+      {/* MORE SERVICES */}
+      <div className={`${card} p-5 space-y-3`}>
+        <div className="flex items-center justify-between gap-3"><div className="font-black">More Services (app + website)</div>
+          <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={c.services?.on !== false} onChange={(e) => upd({ services: { ...(c.services || {}), on: e.target.checked } })} />Show</label></div>
+        <p className="text-xs text-[var(--mut)]">Your other services (SIM Roaming, NID, Passport…) as small icon tiles on the app Home and the website. A customer taps a tile and that page opens. Add a name, a small picture and a link (https://…).</p>
+        <div><label className="text-xs font-bold text-[var(--mut)]">Section title</label><input className={inp} placeholder="More Services" value={c.services?.title || ''} onChange={(e) => upd({ services: { ...(c.services || {}), title: e.target.value } })} /></div>
+        {(c.services?.items || []).map((it, i) => {
+          const setIt = (patch: Partial<{ name: string; icon?: string; url: string }>) => upd({ services: { ...(c.services || {}), items: (c.services?.items || []).map((x, k) => (k === i ? { ...x, ...patch } : x)) } });
+          return (
+            <div key={i} className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--soft)] p-3">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div><label className="text-xs font-bold text-[var(--mut)]">Name</label><input className={inp} value={it.name} onChange={(e) => setIt({ name: e.target.value })} /></div>
+                <div><label className="text-xs font-bold text-[var(--mut)]">Link (https://…)</label><input className={inp} value={it.url} onChange={(e) => setIt({ url: e.target.value })} /></div>
+              </div>
+              <MediaField cls={cls} kind="image" label="Icon (small square picture)" value={it.icon} onChange={(v) => setIt({ icon: v })} />
+              <div className="flex gap-2">
+                <button type="button" disabled={i === 0} className={`${cls.ghost} !px-3 !py-1.5 text-xs disabled:opacity-40`} onClick={() => { const a = [...(c.services?.items || [])]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; upd({ services: { ...(c.services || {}), items: a } }); }}>↑ Up</button>
+                <button type="button" className={`${cls.ghost} !px-3 !py-1.5 text-xs !text-rose-500`} onClick={() => upd({ services: { ...(c.services || {}), items: (c.services?.items || []).filter((_, k) => k !== i) } })}>Remove</button>
+              </div>
+            </div>
+          );
+        })}
+        <button type="button" className={`${cls.primary} text-xs`} onClick={() => upd({ services: { ...(c.services || {}), items: [...(c.services?.items || []), { name: '', url: '' }] } })}>+ Add service</button>
       </div>
 
       {/* BRAND + COLOURS */}

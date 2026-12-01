@@ -26,6 +26,7 @@ import NoticeCard from '../NoticeCard';
 import TrialPending from '../TrialPending';
 import { CustomBlock } from '../SiteBlocks';
 import PopupNotice from '../PopupNotice';
+import ServicesGrid from '../ServicesGrid';
 import { parseContent, orderedIds } from '../../lib/siteContent';
 
 const FN = (process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ssaqdsqopxclkplstpzj.supabase.co') + '/functions/v1';
@@ -376,6 +377,8 @@ export default function NativeApp() {
       </div>
 
       <div className="mb-3 space-y-3">{notices.slice(0, 2).map((n) => (<NoticeCard key={n.id} kind={n.kind} title={n.title} body={n.body} />))}</div>
+
+      <ServicesGrid sc={parseContent(site.site_content)} dark={theme === 'dark'} onLink={(u) => openLink(u)} />
 
       {(() => {
         // sections (text, images, videos, galleries, offers) made by the admin in the Website Editor show here too

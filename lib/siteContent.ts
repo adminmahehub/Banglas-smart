@@ -24,6 +24,7 @@ export type CustomSec = {
   items?: MediaItem[]; // gallery
 };
 
+export type ServiceItem = { name: string; icon?: string; url: string };
 export type ThemeCfg = {
   main?: string; green?: string; gold?: string; blue?: string; // brand colours
   bg_dark?: string; bg_light?: string; // page background
@@ -37,6 +38,7 @@ export type SiteContent = {
   hero?: { bg_image?: string; video?: string; image?: string };
   setup?: { ios_video?: string; android_video?: string };
   popup?: { on?: boolean; title?: string; text?: string; image?: string; button_text?: string; button_url?: string };
+  services?: { on?: boolean; title?: string; items?: ServiceItem[] };
   text?: Record<string, string>;
   order?: string[]; // ids of built-in and custom sections, top to bottom
   hidden?: string[]; // built-in sections switched off
@@ -112,6 +114,10 @@ export function parseContent(raw?: string | null): SiteContent {
   if (j.hero && typeof j.hero === 'object') out.hero = { bg_image: safeUrl(j.hero.bg_image) || undefined, video: safeUrl(j.hero.video) || undefined, image: safeUrl(j.hero.image) || undefined };
   if (j.setup && typeof j.setup === 'object') out.setup = { ios_video: safeUrl(j.setup.ios_video) || undefined, android_video: safeUrl(j.setup.android_video) || undefined };
   if (j.popup && typeof j.popup === 'object') out.popup = { on: !!j.popup.on, title: str(j.popup.title, 120), text: str(j.popup.text, 1500), image: safeUrl(j.popup.image) || undefined, button_text: str(j.popup.button_text, 40), button_url: safeUrl(j.popup.button_url) || undefined };
+  if (j.services && typeof j.services === 'object') {
+    const items = Array.isArray(j.services.items) ? j.services.items.slice(0, 24).map((it: any): ServiceItem => ({ name: str(it?.name, 40) || '', icon: safeUrl(it?.icon) || undefined, url: safeUrl(it?.url) })).filter((it: ServiceItem) => it.name.trim() && it.url) : [];
+    out.services = { on: j.services.on !== false, title: str(j.services.title, 60), items };
+  }
   if (j.text && typeof j.text === 'object') {
     out.text = {};
     for (const f of TEXT_FIELDS) { const t = str(j.text[f.key], 600); if (t !== undefined && t.trim() !== '') out.text[f.key] = t; }
