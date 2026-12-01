@@ -704,13 +704,13 @@ export default function NativeApp() {
         </>
       )}
 
-      <main ref={mainRef} className="mh-scroll flex-1 overflow-y-auto px-4 pb-8 pt-2">
+      <main ref={mainRef} className={`mh-scroll flex-1 overflow-y-auto px-4 pb-8 ${tab === 'reseller' || tab === 'admin' ? 'pt-0' : 'pt-2'}`}>
         <div className={`mx-auto w-full ${tab === 'reseller' || tab === 'admin' ? 'max-w-3xl' : 'max-w-md'}`} key={tab}>
           {tab === 'home' && HomeTab}
           {tab === 'account' && AccountTab}
           {tab === 'setup' && SetupTab}
           {tab === 'more' && MoreTab}
-          {tab === 'admin' && <div className="-mx-4 -mt-2"><ResellerPanel adminOnly initialDark={theme === 'dark'} onLogout={() => go('more')} onStorefront={() => go('home')} /></div>}
+          {tab === 'admin' && <div className="-mx-4"><ResellerPanel adminOnly initialDark={theme === 'dark'} onLogout={() => go('more')} onStorefront={() => go('home')} /></div>}
           {tab === 'reseller' && <div className="-mx-4 -mt-2"><ResellerPanel initialDark={theme === 'dark'} onLogout={() => go('home')} onStorefront={() => go('home')} /></div>}
         </div>
       </main>

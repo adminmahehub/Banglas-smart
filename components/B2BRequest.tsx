@@ -82,6 +82,7 @@ export function B2BKeysCard({ cls }: { cls: { card: string; primary: string; gho
   const [resellers, setResellers] = useState<any[]>([]);
   const [keys, setKeys] = useState<Record<string, any>>({});
   const [shown, setShown] = useState<{ name: string; key: string } | null>(null);
+  const [added, setAdded] = useState<string[]>([]); // resellers the admin just picked, before they have a key
   const load = useCallback(async () => {
     const [p, k] = await Promise.all([
       supabase.from('profiles').select('id,name,whatsapp,credits,role').neq('role', 'admin').order('name'),
@@ -99,6 +100,11 @@ export function B2BKeysCard({ cls }: { cls: { card: string; primary: string; gho
     if (error || !data) { alert(error?.message || 'Failed'); return; }
     setShown({ name: r.name || 'Partner', key: String(data) }); load();
   }
+  async function removeP(r: any) {
+    if (!confirm('Remove ' + (r.name || 'this reseller') + ' from the API partner list? Their API key is deleted.')) return;
+    const { error } = await supabase.rpc('admin_b2b_remove', { p_partner: r.id });
+    if (error) alert(error.message); else { setAdded((a) => a.filter((x) => x !== r.id)); load(); }
+  }
   async function revoke(r: any) {
     if (!confirm('Revoke the API key of ' + (r.name || 'this reseller') + '?')) return;
     const { error } = await supabase.rpc('admin_b2b_revoke', { p_partner: r.id });
@@ -115,14 +121,21 @@ export function B2BKeysCard({ cls }: { cls: { card: string; primary: string; gho
           <div className="mt-2 flex gap-2"><button className={`${cls.primary} !px-3 !py-1.5 text-xs`} onClick={() => { try { navigator.clipboard.writeText(shown.key); } catch { /* ignore */ } }}>Copy</button><button className={`${cls.ghost} !px-3 !py-1.5 text-xs`} onClick={() => setShown(null)}>Done</button></div>
         </div>
       )}
+      <div className="mb-3 flex gap-2">
+        <select className="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--soft)] px-3 py-2 text-xs" value="" onChange={(e) => { if (e.target.value) setAdded((a) => [...a, e.target.value]); }}>
+          <option value="">+ Add a reseller as API partner…</option>
+          {resellers.filter((r) => !keys[r.id] && !added.includes(r.id)).map((r) => <option key={r.id} value={r.id}>{r.name || 'Reseller'}</option>)}
+        </select>
+      </div>
       <div className="space-y-2">
-        {resellers.map((r) => { const k = keys[r.id]; return (
+        {resellers.filter((r) => keys[r.id] || added.includes(r.id)).map((r) => { const k = keys[r.id]; return (
           <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--soft)] px-3 py-2 text-sm">
             <div className="min-w-0 flex-1"><div className="truncate font-black">{r.name || 'Reseller'}</div><div className="text-xs text-[var(--mut)]">{r.credits} credits{k ? ` · key ${k.prefix}… ${k.active ? 'active' : 'revoked'}${k.last_used_at ? ' · used ' + new Date(k.last_used_at).toLocaleDateString() : ''}` : ' · no API key'}</div></div>
             <button className={`${cls.primary} !px-3 !py-1.5 text-xs`} onClick={() => gen(r)}>{k ? 'New key' : 'Create key'}</button>
             <button disabled={!k?.active} className={`${cls.ghost} !px-3 !py-1.5 text-xs !text-rose-500 disabled:opacity-40`} onClick={() => revoke(r)}>{k && !k.active ? 'Revoked' : 'Revoke'}</button>
+            <button title="Remove from this list" className={`${cls.ghost} !px-2.5 !py-1.5 text-xs !text-rose-500`} onClick={() => removeP(r)}>✕</button>
           </div>); })}
-        {resellers.length === 0 && <div className="text-xs text-[var(--mut)]">No resellers yet.</div>}
+        {!resellers.some((r) => keys[r.id] || added.includes(r.id)) && <div className="text-xs text-[var(--mut)]">No API partners yet. Approve a request below, then add that reseller here.</div>}
       </div>
     </div>
   );

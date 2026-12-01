@@ -26,15 +26,16 @@ jobs:
       - name: Version
         run: |
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
-      - name: Debug APK
+      - name: Debug APK (only when there is no release key)
+        if: env.HAS_KEYSTORE != 'true'
         working-directory: android
         run: ./gradlew assembleDebug
-      - name: Signed release AAB
+      - name: Signed release APK + AAB (same key every build, so the phone ID stays the same)
         if: env.HAS_KEYSTORE == 'true'
         working-directory: android
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
-          ./gradlew bundleRelease \
+          ./gradlew assembleRelease bundleRelease \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
             -Pandroid.injected.signing.store.password="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
             -Pandroid.injected.signing.key.alias="${{ secrets.ANDROID_KEY_ALIAS }}" \
@@ -44,6 +45,7 @@ jobs:
           name: mahehub-android
           path: |
             android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/bundle/release/*.aab
           retention-days: 14
   ios:
