@@ -865,7 +865,7 @@ export default function MaheHubEnterpriseSystem({ initialView = 'store' }: { ini
       {/* ========================================================================= */}
       <header className={`border-b px-4 py-3 sticky top-0 z-50 text-xs transition-colors duration-200 ${
         theme === 'dark' ? 'border-slate-800 bg-[#050814]/95 backdrop-blur-md' : 'border-slate-300 bg-white/95 text-slate-900 shadow-sm backdrop-blur-md'
-      }`}>
+      }`} style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}>
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           
           <div className="flex items-center justify-between w-full sm:w-auto gap-3">
