@@ -378,7 +378,17 @@ export default function NativeApp() {
           </button>
           <div className="mt-4 text-xs font-semibold text-[var(--mut)]">{wgMsg || (active ? (wgUp ? 'Tap the button to disconnect.' : 'Allow the VPN permission the first time.') : 'Your subscription is not active. Please renew.')}</div>
           {!active && <button className={`${primary} mt-3`} onClick={() => wa(waBd, `Hello, I want to renew.${idTxt}`)}><MessageCircle className="h-4 w-4" />Renew on WhatsApp</button>}
-          {info.hostname && <button className={`${ghost} mt-4`} onClick={() => copy(info.hostname || '', 'DNS hostname copied')}>Copy DNS hostname</button>}
+          {info.hostname && (
+            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--soft)] p-3 text-left">
+              <div className="text-[11px] font-bold uppercase tracking-widest text-[var(--mut)]">Smart DNS</div>
+              <div className="mt-1 break-all font-mono text-xs">{info.hostname}</div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button className={ghost} onClick={() => copy(info.hostname || '', 'DNS hostname copied')}>Copy DNS</button>
+                <button className={primary} onClick={async () => { tap(); await copy(info.hostname || '', 'DNS copied. Open Private DNS, paste and save.'); try { const { registerPlugin } = await import('@capacitor/core'); await (registerPlugin('MaheNative') as any).openDnsSettings(); } catch { /* ignore */ } }}>Set DNS</button>
+              </div>
+              <div className="mt-2 text-[11px] text-[var(--mut)]">Set DNS copies it and opens Network settings → Private DNS → choose “provider hostname” → paste → Save.</div>
+            </div>
+          )}
         </div>
       ) : (
       <div className="relative mb-4 overflow-hidden rounded-[28px] bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-6 text-white shadow-xl shadow-indigo-500/30">
@@ -834,7 +844,7 @@ function LoginCard({ onToken }: { onToken: (t: string) => void }) {
     if (name.trim().length < 2) return setErr('Please enter your name');
     if (!/^[1-9][0-9]{7,14}$/.test(ph)) return setErr('Enter country code and number together, without +. Example: 966501234567, 8801712345678, 60123456789');
     setBusy(true);
-    const { data, error } = await supabase.rpc('public_free_trial', { p_name: name.trim(), p_phone: ph, p_device: await getDeviceId(), p_manual: true });
+    const { data, error } = await supabase.rpc('public_free_trial', { p_name: name.trim(), p_phone: ph, p_device: await getDeviceId(), p_manual: false });
     setBusy(false);
     if (data?.pending && data?.code) { setPendCode(String(data.code)); setPendPhone(ph); return; }
     if (error || !data?.token) return setErr(error?.message || 'Could not create the trial. Please try again.');

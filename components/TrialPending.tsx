@@ -32,8 +32,9 @@ export default function TrialPending({ phone, code, name, wa, dark, onToken, onO
 
   const waUrl = () => `https://wa.me/${wa}?text=${msg}`;
   const msg = encodeURIComponent(`Hello MaheHub, I want a free 1-hour trial.\nMy customer ID: ${code}\nName: ${name || ''}\nNumber: ${phone}`);
-  const ink = dark ? 'text-white' : 'text-slate-900';
-  const mut = dark ? 'text-slate-400' : 'text-slate-500';
+  const nat = !!onToken;
+  const ink = nat ? 'text-[var(--ink)]' : dark ? 'text-white' : 'text-slate-900';
+  const mut = nat ? 'text-[var(--mut)]' : dark ? 'text-slate-400' : 'text-slate-500';
   const copy = async () => { try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
 
   if (state === 'active' && link) {
@@ -56,7 +57,7 @@ export default function TrialPending({ phone, code, name, wa, dark, onToken, onO
       </div>
       <p className={`text-xs leading-relaxed ${mut}`}>Send this ID to us on WhatsApp. After we approve it, tap &ldquo;Check status&rdquo; and your setup link will appear here.</p>
       <a target="_blank" rel="noreferrer" href={waUrl()} onClick={(e) => { if (onOpen) { e.preventDefault(); onOpen(waUrl()); } }} className="block w-full rounded-xl bg-emerald-500 py-3 text-sm font-black text-slate-950">Send ID on WhatsApp</a>
-      <button disabled={busy} onClick={check} className={`w-full rounded-xl border py-2.5 text-xs font-bold disabled:opacity-60 ${dark ? 'border-slate-600' : 'border-slate-300'} ${ink}`}>{busy ? 'Checking…' : 'Check status'}</button>
+      <button disabled={busy} onClick={check} className={`w-full rounded-xl border py-2.5 text-xs font-bold disabled:opacity-60 ${nat ? 'border-[var(--line)] bg-[var(--soft)]' : dark ? 'border-slate-600' : 'border-slate-300'} ${ink}`}>{busy ? 'Checking…' : 'Check status'}</button>
     </div>
   );
 }

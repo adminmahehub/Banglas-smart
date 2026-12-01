@@ -220,6 +220,14 @@ export default function MaheHubEnterpriseSystem({ initialView = 'store' }: { ini
   const [startSignup, setStartSignup] = useState(false);
   const customerHome = currentView === 'store';
   // one account page for everybody: the customer home sends people to a customer account, the reseller side to a reseller account
+  // Installed app (Add to Home Screen): open straight on the login / account screen
+  useEffect(() => {
+    try {
+      const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+      if (standalone && initialView === 'store') setCurrentView('account');
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const goAccount = () => { setAccountType(customerHome ? 'customer' : 'reseller'); setCurrentView('account'); };
   const goHome = () => setCurrentView(resellerSession ? 'home' : 'store');
   // only a logged-in reseller/admin sees the wholesale (reseller) home page
@@ -1300,6 +1308,28 @@ export default function MaheHubEnterpriseSystem({ initialView = 'store' }: { ini
                 </div>
               </div>
 
+            </div>
+            <div id="install-app" className={`max-w-xl mx-auto mt-4 rounded-2xl border p-5 space-y-3 ${theme === 'dark' ? 'border-indigo-500/30 bg-indigo-500/10' : 'border-indigo-300 bg-indigo-50'}`}>
+              <div className="text-center text-base font-black text-indigo-400">Install App / অ্যাপ ইনস্টল করুন</div>
+              <div className={`grid gap-3 text-xs leading-relaxed sm:grid-cols-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
+                <div className={`rounded-xl p-3 ${theme === 'dark' ? 'bg-slate-900/60' : 'bg-white'}`}>
+                  <div className="mb-1 text-sm font-black">Android</div>
+                  <ol className="list-decimal space-y-1 pl-4">
+                    <li>Open this site in Chrome.</li>
+                    <li>Tap the ⋮ menu (top right).</li>
+                    <li>Tap <b>Install app</b> (or Add to Home screen).</li>
+                  </ol>
+                </div>
+                <div className={`rounded-xl p-3 ${theme === 'dark' ? 'bg-slate-900/60' : 'bg-white'}`}>
+                  <div className="mb-1 text-sm font-black">iPhone</div>
+                  <ol className="list-decimal space-y-1 pl-4">
+                    <li>Open this site in <b>Safari</b>.</li>
+                    <li>Tap the Share button (⬆︎ or ···).</li>
+                    <li>Tap <b>Add to Home Screen</b>, then Add.</li>
+                  </ol>
+                </div>
+              </div>
+              <p className={`text-center text-[11px] ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>After installing, open MaheHub from your home screen and log in. Customers see their own setup; resellers see their panel.</p>
             </div>
             <div id="free-trial" className="max-w-xl mx-auto mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 space-y-3">
               <div className="text-center">

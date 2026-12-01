@@ -207,6 +207,23 @@ public class MaheNativePlugin extends Plugin {
             }
         }).start();
     }
+
+    @PluginMethod
+    public void openDnsSettings(PluginCall call) {
+        try {
+            Intent i = new Intent("android.settings.WIRELESS_SETTINGS");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Throwable e) {
+            try {
+                Intent j = new Intent("android.settings.SETTINGS");
+                j.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(j);
+                call.resolve();
+            } catch (Throwable e2) { call.reject("failed: " + e2.getMessage()); }
+        }
+    }
 }
 ''')
 ma = pkg_dir + '/MainActivity.java'
