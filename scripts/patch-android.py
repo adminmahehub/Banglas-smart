@@ -37,6 +37,10 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.PluginMethod;
+import com.wireguard.android.backend.GoBackend;
+import com.wireguard.android.backend.Tunnel;
+import com.wireguard.config.Config;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
@@ -130,6 +134,79 @@ public class MaheNativePlugin extends Plugin {
             call.reject("failed");
         }
     }
+
+    // ---------- one-tap WireGuard tunnel (runs inside this app) ----------
+    private static GoBackend wgBackend;
+    private static MaheTunnel wgTunnel;
+    static class MaheTunnel implements Tunnel {
+        public String getName() { return "mahehub"; }
+        public void onStateChange(Tunnel.State s) { }
+    }
+    private void wgInit() {
+        if (wgBackend == null) wgBackend = new GoBackend(getContext().getApplicationContext());
+        if (wgTunnel == null) wgTunnel = new MaheTunnel();
+    }
+
+    @PluginMethod
+    public void wgStatus(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            wgInit();
+            ret.put("up", wgBackend.getState(wgTunnel) == Tunnel.State.UP);
+        } catch (Throwable e) { ret.put("up", false); }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void wgConnect(PluginCall call) {
+        String text = call.getString("text", "");
+        if (text == null || text.isEmpty()) { call.reject("empty"); return; }
+        Intent perm = android.net.VpnService.prepare(getContext());
+        if (perm != null) { startActivityForResult(call, perm, "wgPermResult"); return; }
+        wgDoConnect(call, text);
+    }
+
+    @ActivityCallback
+    private void wgPermResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() == Activity.RESULT_OK) wgDoConnect(call, call.getString("text", ""));
+        else call.reject("denied");
+    }
+
+    private void wgDoConnect(final PluginCall call, final String text) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    wgInit();
+                    Config cfg = Config.parse(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+                    wgBackend.setState(wgTunnel, Tunnel.State.UP, cfg);
+                    JSObject ret = new JSObject();
+                    ret.put("up", true);
+                    call.resolve(ret);
+                } catch (Throwable e) {
+                    call.reject("failed: " + e.getMessage());
+                }
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void wgDisconnect(PluginCall call) {
+        final PluginCall c = call;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    wgInit();
+                    wgBackend.setState(wgTunnel, Tunnel.State.DOWN, null);
+                    JSObject ret = new JSObject();
+                    ret.put("up", false);
+                    c.resolve(ret);
+                } catch (Throwable e) {
+                    c.reject("failed: " + e.getMessage());
+                }
+            }
+        }).start();
+    }
 }
 ''')
 ma = pkg_dir + '/MainActivity.java'
@@ -147,3 +224,13 @@ public class MainActivity extends BridgeActivity {
 }
 ''')
 print('native helper plugin added')
+
+# --- WireGuard tunnel library (one-tap Connect / Disconnect inside the app) ---
+gp = 'android/app/build.gradle'
+g = open(gp, encoding='utf-8').read()
+if 'com.wireguard.android:tunnel' not in g:
+    g = g.replace('dependencies {', "dependencies {\n    implementation 'com.wireguard.android:tunnel:1.0.20230706'\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'", 1)
+    if 'coreLibraryDesugaringEnabled' not in g:
+        g = g.replace('android {', "android {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n        coreLibraryDesugaringEnabled true\n    }", 1)
+    open(gp, 'w', encoding='utf-8').write(g)
+print('wireguard tunnel dependency added')

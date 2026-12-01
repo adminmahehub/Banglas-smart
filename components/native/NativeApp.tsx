@@ -143,6 +143,21 @@ export default function NativeApp() {
   const [qr, setQr] = useState('');
   const [wgBusy, setWgBusy] = useState('');
   const [wgMsg, setWgMsg] = useState('');
+  const [wgUp, setWgUp] = useState(false);
+  useEffect(() => { if (Capacitor.getPlatform() === 'android') MaheNative.wgStatus().then((r: any) => setWgUp(!!r?.up)).catch(() => { /* old build: no tunnel */ }); }, []);
+  async function wgToggle() {
+    setWgBusy('toggle'); setWgMsg('');
+    try {
+      if (wgUp) { await MaheNative.wgDisconnect(); setWgUp(false); setWgMsg('VPN disconnected.'); return; }
+      const t = await wgConf();
+      if (!t) return;
+      await MaheNative.wgConnect({ text: t });
+      setWgUp(true); setWgMsg('VPN connected. A key icon shows at the top of your phone.');
+    } catch (e: any) {
+      const m = String(e?.message || e?.code || e || '');
+      setWgMsg(/denied/i.test(m) ? 'Allow the VPN permission to connect.' : 'Could not connect inside the app. Use "Open in WireGuard" below instead.');
+    } finally { setWgBusy(''); }
+  }
   const [faqOpen, setFaqOpen] = useState(-1);
   const [legalOpen, setLegalOpen] = useState(-1);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -536,6 +551,7 @@ export default function NativeApp() {
             </ol>
             <p className="mb-3 text-xs text-[var(--mut)]">Keep this config private. It works on one phone only.</p>
             <div className="space-y-2">
+              {Capacitor.getPlatform() === 'android' && <button className={`${wgUp ? 'w-full rounded-2xl bg-rose-600 px-4 py-4 text-base font-black text-white' : primary} disabled:opacity-70`} disabled={!!wgBusy} onClick={wgToggle}>{wgBusy === 'toggle' ? 'Please wait…' : wgUp ? '⏻ Disconnect VPN' : '⏻ Connect VPN (one tap)'}</button>}
               <button className={ghost} onClick={() => openLink(isIos ? 'https://apps.apple.com/app/wireguard/id1441195209' : 'https://play.google.com/store/apps/details?id=com.wireguard.android')}>1. Get the WireGuard app ({isIos ? 'App Store' : 'Play Store'})</button>
               <button className={primary} disabled={!!wgBusy} onClick={Capacitor.getPlatform() === 'android' ? wgDirect : wgShare}>{wgBusy === 'direct' || wgBusy === 'share' ? 'Please wait…' : 'Open in WireGuard'}</button>
               {Capacitor.getPlatform() === 'android' && <button className={ghost} disabled={!!wgBusy} onClick={wgSave}>{wgBusy === 'save' ? 'Please wait…' : 'Save file to phone'}</button>}
