@@ -9,6 +9,8 @@ env:
 jobs:
   android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
@@ -40,6 +42,14 @@ jobs:
             -Pandroid.injected.signing.store.password="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
             -Pandroid.injected.signing.key.alias="${{ secrets.ANDROID_KEY_ALIAS }}" \
             -Pandroid.injected.signing.key.password="${{ secrets.ANDROID_KEY_PASSWORD }}"
+      - name: Publish the APK to the stable download link (website + customers use this link)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk MaheHub.apk
+          gh release delete app-latest --cleanup-tag -y || true
+          gh release create app-latest MaheHub.apk --title "MaheHub Android app (build ${{ github.run_number }})" --notes "Latest MaheHub app. Download MaheHub.apk and install." --latest=false
       - uses: actions/upload-artifact@v4
         with:
           name: mahehub-android

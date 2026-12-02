@@ -149,6 +149,7 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
     const tx: any = {}; for (const [k, v] of Object.entries(c.text || {})) if (v && v.trim()) tx[k] = v;
     if (Object.keys(tx).length) o.text = tx;
     if (c.setup && (c.setup.ios_video || c.setup.android_video)) o.setup = { ios_video: c.setup.ios_video || undefined, android_video: c.setup.android_video || undefined };
+    if (c.popup && (c.popup.image || c.popup.title?.trim() || c.popup.text?.trim())) o.popup = { on: !!c.popup.on, title: c.popup.title?.trim() || undefined, text: c.popup.text?.trim() || undefined, image: c.popup.image || undefined, button_text: c.popup.button_text?.trim() || undefined, button_url: c.popup.button_url?.trim() || undefined };
     if (c.promos && (c.promos.items || []).some((i) => i.image && i.image.trim())) o.promos = { on: c.promos.on !== false, title: c.promos.title || undefined, items: (c.promos.items || []).filter((i) => i.image && i.image.trim()).map((i) => ({ image: i.image, url: i.url?.trim() || undefined, title: i.title?.trim() || undefined })) };
     if (c.services && (c.services.items || []).some((i) => i.name.trim() && i.url.trim())) o.services = { on: c.services.on !== false, title: c.services.title || undefined, items: (c.services.items || []).filter((i) => i.name.trim() && i.url.trim()) };
     const isDefaultOrder = JSON.stringify(ids) === JSON.stringify(BUILTIN.map((b) => b.id));
