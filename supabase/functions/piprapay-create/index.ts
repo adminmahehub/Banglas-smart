@@ -12,8 +12,15 @@ const cors = {
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-const BASE = (Deno.env.get("PIPRAPAY_BASE_URL") ?? "").replace(/\/+$/, "");
-const KEY = Deno.env.get("PIPRAPAY_API_KEY") ?? "";
+// Gateway settings: from the function secrets, or (when not set there) from the encrypted Supabase Vault via get_piprapay_cfg().
+let BASE = (Deno.env.get("PIPRAPAY_BASE_URL") ?? "").replace(/\/+$/, "");
+let KEY = Deno.env.get("PIPRAPAY_API_KEY") ?? "";
+async function loadCfg(admin: any) {
+  if (BASE && KEY) return;
+  const { data } = await admin.rpc("get_piprapay_cfg");
+  if (!BASE) BASE = String(data?.base ?? "").replace(/\/+$/, "").replace(/\/api$/, "");
+  if (!KEY) KEY = String(data?.key ?? "");
+}
 async function pp(path: string, body: unknown) {
   const r = await fetch(BASE + path, {
     method: "POST",
@@ -28,10 +35,10 @@ async function pp(path: string, body: unknown) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
-  if (!BASE || !KEY) return json({ ok: false, error: "gateway_not_configured" }, 503);
-
   const url = Deno.env.get("SUPABASE_URL")!;
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  await loadCfg(admin);
+  if (!BASE || !KEY) return json({ ok: false, error: "gateway_not_configured" }, 503);
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: u } = await admin.auth.getUser(jwt);
   if (!u?.user) return json({ ok: false, error: "unauthorized" }, 401);
