@@ -15,7 +15,7 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   Briefcase, CheckCircle2, ChevronDown, ChevronRight, Facebook, FileText, Globe, Headphones, Home, LogOut, Mail, Menu, MessageCircle, Moon, MoreHorizontal,
-  LayoutGrid, Power, RefreshCw, Send, Settings, ShieldCheck, Sparkles, Sun, User, UserCircle, X, Youtube, Zap,
+  LayoutGrid, Phone, Power, RefreshCw, Send, Settings, ShieldCheck, Sparkles, Sun, User, UserCircle, X, Youtube, Zap,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { copyText, openLink } from '../../lib/nativeBridge';
@@ -146,6 +146,7 @@ export default function NativeApp() {
   const [wgBusy, setWgBusy] = useState('');
   const [wgMsg, setWgMsg] = useState('');
   const [wgUp, setWgUp] = useState(false);
+  const [supOpen, setSupOpen] = useState('');
   const [vpnConf, setVpnConf] = useState('');
   useEffect(() => { Preferences.get({ key: VPNCONF_KEY }).then((r) => { if (r.value) setVpnConf(r.value); }).catch(() => { /* ignore */ }); }, []);
   const saveVpn = async (text: string) => { setVpnConf(text); try { await Preferences.set({ key: VPNCONF_KEY, value: text }); } catch { /* ignore */ } };
@@ -202,6 +203,10 @@ export default function NativeApp() {
   }, []);
   const go = useCallback((t: Tab) => { tap(); setTab(t); mainRef.current?.scrollTo({ top: 0 }); }, []);
 
+  const refreshSite = useCallback(async () => {
+    try { const { data } = await supabase.rpc('public_site_settings'); if (data) setSite(data as Record<string, string>); } catch { /* offline */ }
+    try { const { data } = await supabase.rpc('active_announcements'); if (Array.isArray(data)) setNotices(data as any); } catch { /* offline */ }
+  }, []);
   // Boot: saved theme + login, link that opened the app, splash
   useEffect(() => {
     let off = false;
@@ -219,10 +224,11 @@ export default function NativeApp() {
       try { await SplashScreen.hide(); } catch { /* ignore */ }
       try { sub = await CapApp.addListener('appUrlOpen', (e) => { const nt = tokenFromText(e.url || ''); if (nt) { saveToken(nt); setTab('account'); } }); } catch { /* ignore */ }
     })();
-    supabase.rpc('public_site_settings').then(({ data }) => { if (data) setSite(data as Record<string, string>); });
-    supabase.rpc('active_announcements').then(({ data }) => { if (Array.isArray(data)) setNotices(data as any); });
-    return () => { off = true; sub?.remove(); };
-  }, [saveToken, applyBars]);
+    refreshSite();
+    let resume: { remove: () => void } | null = null;
+    CapApp.addListener('resume', () => refreshSite()).then((h) => { resume = h; }).catch(() => { /* web */ });
+    return () => { off = true; sub?.remove(); resume?.remove(); };
+  }, [saveToken, applyBars, refreshSite]);
 
   // Android back button: go to Home first, then exit
   useEffect(() => {
@@ -665,19 +671,55 @@ export default function NativeApp() {
     );
     return (
       <div className="mh-in">
-        <div className={`${card} !p-2`}>
-          <div className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">Support · real people, Bangla and English</div>
-          <Row icon={<MessageCircle className="h-5 w-5" />} color="bg-emerald-500/15 text-emerald-500" label="WhatsApp Bangladesh" sub={`+${waBd}`} onClick={() => wa(waBd, `Hello MaheHub BD Support.${idTxt}`)} />
-          <Row icon={<MessageCircle className="h-5 w-5" />} color="bg-emerald-500/15 text-emerald-500" label="WhatsApp Malaysia" sub={`+${waMy}`} onClick={() => wa(waMy, `Hello MaheHub Malaysia Support.${idTxt}`)} />
-          <Row icon={<Mail className="h-5 w-5" />} color="bg-indigo-500/15 text-indigo-500" label="B2B / API enquiries" sub={supportEmail} onClick={() => openLink(`mailto:${supportEmail}`)} />
-        </div>
-        <div className={`${card} !p-2`}>
-          <div className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">Follow us</div>
-          <Row icon={<Send className="h-5 w-5" />} color="bg-sky-500/15 text-sky-500" label="Telegram" onClick={() => openLink(tgUrl)} />
-          <Row icon={<Facebook className="h-5 w-5" />} color="bg-blue-500/15 text-blue-500" label="Facebook" onClick={() => openLink(fbUrl)} />
-          <Row icon={<Youtube className="h-5 w-5" />} color="bg-rose-500/15 text-rose-500" label="YouTube" onClick={() => openLink(ytUrl)} />
-          <Row icon={<span className="text-sm font-black">♪</span>} color="bg-fuchsia-500/15 text-fuchsia-500" label="TikTok" onClick={() => openLink(ttUrl)} />
-        </div>
+        {(() => {
+          const nums: [string, string, string][] = [
+            ['Bangladesh', waBd, 'Hello MaheHub BD Support.'],
+            ['Bangladesh 2', site.support_whatsapp_bd2 || '8801862322427', 'Hello MaheHub BD Support.'],
+            ['Malaysia', waMy, 'Hello MaheHub Malaysia Support.'],
+          ];
+          const pretty = (n: string) => '+' + n;
+          const Tile = ({ k, icon, color, title, sub, onClick }: { k: string; icon: React.ReactNode; color: string; title: string; sub: string; onClick: () => void }) => (
+            <button onClick={() => { tap(); onClick(); }} className={`mh-press flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left ${supOpen === k ? 'border-indigo-500 bg-indigo-500/10' : 'border-[var(--line)] bg-[var(--card)]'}`}>
+              <span className={`grid h-10 w-10 place-items-center rounded-xl ${color}`}>{icon}</span>
+              <span><span className="block text-sm font-black">{title}</span><span className="block text-[11px] text-[var(--mut)]">{sub}</span></span>
+            </button>
+          );
+          return (
+            <div className="mb-3">
+              <div className="mb-3 rounded-3xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 p-5 text-white shadow-[var(--shadow)]">
+                <div className="text-lg font-black">How can we help?</div>
+                <div className="mt-1 text-xs opacity-90">Real people, Bangla and English. Pick a way to reach us.</div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Tile k="wa" icon={<MessageCircle className="h-5 w-5" />} color="bg-emerald-500/15 text-emerald-500" title="WhatsApp" sub="Chat with support" onClick={() => setSupOpen(supOpen === 'wa' ? '' : 'wa')} />
+                <Tile k="call" icon={<Phone className="h-5 w-5" />} color="bg-sky-500/15 text-sky-500" title="Call" sub="Speak to us" onClick={() => setSupOpen(supOpen === 'call' ? '' : 'call')} />
+                <Tile k="mail" icon={<Mail className="h-5 w-5" />} color="bg-indigo-500/15 text-indigo-500" title="Email" sub={supportEmail} onClick={() => openLink(`mailto:${supportEmail}`)} />
+                <Tile k="tg" icon={<Send className="h-5 w-5" />} color="bg-sky-500/15 text-sky-500" title="Telegram" sub="Updates channel" onClick={() => openLink(tgUrl)} />
+                <Tile k="fb" icon={<Facebook className="h-5 w-5" />} color="bg-blue-500/15 text-blue-500" title="Facebook" sub="Our page" onClick={() => openLink(fbUrl)} />
+                <Tile k="yt" icon={<Youtube className="h-5 w-5" />} color="bg-rose-500/15 text-rose-500" title="YouTube" sub="Video guides" onClick={() => openLink(ytUrl)} />
+                <Tile k="tt" icon={<span className="text-base font-black">♪</span>} color="bg-fuchsia-500/15 text-fuchsia-500" title="TikTok" sub="Follow us" onClick={() => openLink(ttUrl)} />
+              </div>
+              {supOpen === 'wa' && (
+                <div className={`${card} mt-3 !p-2`}>
+                  {nums.map(([n, v, msg]) => (
+                    <Row key={v} icon={<MessageCircle className="h-5 w-5" />} color="bg-emerald-500/15 text-emerald-500" label={`WhatsApp ${n}`} sub={pretty(v)} onClick={() => wa(v, `${msg}${idTxt}`)} />
+                  ))}
+                </div>
+              )}
+              {supOpen === 'call' && (
+                <div className={`${card} mt-3 !p-2`}>
+                  {nums.map(([n, v]) => (
+                    <div key={v} className="flex items-center gap-2 px-2 py-2">
+                      <span className="min-w-0 flex-1"><span className="block text-sm font-black">{n}</span><span className="block text-xs text-[var(--mut)]">{pretty(v)}</span></span>
+                      <button className="mh-press rounded-xl bg-sky-500/15 px-3 py-2 text-xs font-black text-sky-500" onClick={() => { tap(); openLink(`tel:+${v}`); }}>Call</button>
+                      <button className="mh-press rounded-xl bg-[var(--soft)] px-3 py-2 text-xs font-black" onClick={() => copy(`+${v}`, 'Number copied')}>Copy</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
         <div className={card}>
           <div className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">Appearance</div>
           <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[var(--soft)] p-1 text-sm font-bold">
@@ -715,7 +757,7 @@ export default function NativeApp() {
           </div>
         </div>
         <div className="flex items-center gap-1">
-          {logged && <button aria-label="Refresh" className="mh-press rounded-xl p-2.5 text-[var(--mut)]" onClick={() => { tap(); loadInfo(token); }}><RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} /></button>}
+          <button aria-label="Refresh" className="mh-press rounded-xl p-2.5 text-[var(--mut)]" onClick={() => { tap(); refreshSite(); if (token) loadInfo(token); say('Refreshed'); }}><RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} /></button>
           <button aria-label="Theme" className="mh-press rounded-xl p-2.5 text-[var(--mut)]" onClick={() => { tap(); changeTheme(theme === 'dark' ? 'light' : 'dark'); }}>{theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}</button>
           <button aria-label="Login and logout" className={`mh-press rounded-xl p-2.5 ${logged || staff ? 'text-indigo-500' : 'text-[var(--mut)]'}`} onClick={() => { tap(); setAcct(!acct); }}><UserCircle className="h-6 w-6" /></button>
         </div>
@@ -922,7 +964,7 @@ function LoginCard({ onToken, onVpn }: { onToken: (t: string) => void; onVpn: (c
           <>
             <p className="text-xs text-[var(--mut)]">Bought a VPN (WireGuard) account? In your seller&apos;s panel tap <b>Copy config</b>, then paste it here. Or paste from the clipboard.</p>
             <textarea className={`${inp} h-32 font-mono text-[11px]`} placeholder={'[Interface]\nPrivateKey = …\n[Peer]\n…'} value={vconf} onChange={(e) => setVconf(e.target.value)} autoCapitalize="off" autoCorrect="off" />
-            <button className={ghost} onClick={async () => { try { const t = await navigator.clipboard.readText(); if (t) setVconf(t); } catch { setErr('Could not read the clipboard. Long-press the box and paste.'); } }}>Paste from clipboard</button>
+            <button className={ghost} onClick={async () => { setErr(''); try { let t = ''; try { const { Clipboard } = await import('@capacitor/clipboard'); t = (await Clipboard.read()).value || ''; } catch { t = await navigator.clipboard.readText(); } if (t) setVconf(t); else setErr('Clipboard is empty. Copy the config first.'); } catch { setErr('Could not read the clipboard. Long-press the box and paste.'); } }}>Paste from clipboard</button>
             {err && <div className="text-xs font-semibold text-rose-500">{err}</div>}
             <button className={primary} onClick={() => {
               setErr('');

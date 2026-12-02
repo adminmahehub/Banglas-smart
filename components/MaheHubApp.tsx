@@ -1330,6 +1330,7 @@ export default function MaheHubEnterpriseSystem({ initialView = 'store' }: { ini
                   </ol>
                 </div>
               </div>
+              <a href="/app" className="block rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 px-4 py-3 text-center text-sm font-black text-white shadow-lg">⬇ Download the Android app (APK)</a>
               <p className={`text-center text-[11px] ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>After installing, open MaheHub from your home screen and log in. Customers see their own setup; resellers see their panel.</p>
             </div>
             <div id="free-trial" className="max-w-xl mx-auto mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 space-y-3">

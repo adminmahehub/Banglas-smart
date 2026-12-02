@@ -148,7 +148,8 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
     if (Object.keys(hr).length) o.hero = hr;
     const tx: any = {}; for (const [k, v] of Object.entries(c.text || {})) if (v && v.trim()) tx[k] = v;
     if (Object.keys(tx).length) o.text = tx;
-    if (c.promos && (c.promos.items || []).some((i) => i.image && i.image.trim())) o.promos = { on: c.promos.on !== false, title: c.promos.title || undefined, items: (c.promos.items || []).filter((i) => i.image && i.image.trim()).map((i) => ({ image: i.image, url: i.url?.trim() || undefined })) };
+    if (c.setup && (c.setup.ios_video || c.setup.android_video)) o.setup = { ios_video: c.setup.ios_video || undefined, android_video: c.setup.android_video || undefined };
+    if (c.promos && (c.promos.items || []).some((i) => i.image && i.image.trim())) o.promos = { on: c.promos.on !== false, title: c.promos.title || undefined, items: (c.promos.items || []).filter((i) => i.image && i.image.trim()).map((i) => ({ image: i.image, url: i.url?.trim() || undefined, title: i.title?.trim() || undefined })) };
     if (c.services && (c.services.items || []).some((i) => i.name.trim() && i.url.trim())) o.services = { on: c.services.on !== false, title: c.services.title || undefined, items: (c.services.items || []).filter((i) => i.name.trim() && i.url.trim()) };
     const isDefaultOrder = JSON.stringify(ids) === JSON.stringify(BUILTIN.map((b) => b.id));
     if (!isDefaultOrder) o.order = ids;
@@ -330,9 +331,10 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
         <p className="text-xs text-[var(--mut)]">Your visa / travel / other offer posters. They show under More Services on the app Home and the website, and customers swipe through them. A link is optional: if you add one, tapping the poster opens it.</p>
         <div><label className="text-xs font-bold text-[var(--mut)]">Section title (optional)</label><input className={inp} placeholder="Our offers" value={c.promos?.title || ''} onChange={(e) => upd({ promos: { ...(c.promos || {}), title: e.target.value } })} /></div>
         {(c.promos?.items || []).map((it, i) => {
-          const setIt = (patch: Partial<{ image: string; url?: string }>) => upd({ promos: { ...(c.promos || {}), items: (c.promos?.items || []).map((x, k) => (k === i ? { ...x, ...patch } : x)) } });
+          const setIt = (patch: Partial<{ image: string; url?: string; title?: string }>) => upd({ promos: { ...(c.promos || {}), items: (c.promos?.items || []).map((x, k) => (k === i ? { ...x, ...patch } : x)) } });
           return (
             <div key={i} className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--soft)] p-3">
+              <div><label className="text-xs font-bold text-[var(--mut)]">Title for this poster (optional, shown above it)</label><input className={inp} placeholder="e.g. Malaysia tourist visa" value={it.title || ''} onChange={(e) => setIt({ title: e.target.value })} /></div>
               <MediaField cls={cls} kind="image" label={`Poster ${i + 1}`} value={it.image} onChange={(v) => setIt({ image: v })} />
               <div><label className="text-xs font-bold text-[var(--mut)]">Link when tapped (optional, https://…)</label><input className={inp} value={it.url || ''} onChange={(e) => setIt({ url: e.target.value })} /></div>
               <div className="flex gap-2">

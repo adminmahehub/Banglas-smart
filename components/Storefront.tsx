@@ -284,7 +284,9 @@ const pInp = 'w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.
 const pPrimary = 'inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 active:scale-95 disabled:opacity-60';
 
 export function CustomerAccess({ onBack, onAccountType }: { theme?: 'dark' | 'light'; onBack: () => void; onAccountType?: (v: 'reseller' | 'customer') => void }) {
-  const [tab, setTab] = useState<'new' | 'link'>('new');
+  const [tab, setTab] = useState<'new' | 'link' | 'vpn'>('new');
+  const [vconf, setVconf] = useState('');
+  const [vok, setVok] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [link, setLink] = useState('');
@@ -341,10 +343,27 @@ export function CustomerAccess({ onBack, onAccountType }: { theme?: 'dark' | 'li
           <div><div className="font-black">MAHEHUB</div><div className="text-[10px] font-bold text-indigo-500 tracking-widest">CUSTOMER ACCOUNT</div></div>
         </div>
         {onAccountType && <AccountTypeSelect value="customer" onChange={onAccountType} className={pInp} />}
-        <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-[var(--soft)] p-1 text-xs font-black">
+        <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-[var(--soft)] p-1 text-xs font-black">
           <button onClick={() => { setTab('new'); setErr(''); }} className={`rounded-lg py-2 ${tab === 'new' ? 'bg-gradient-to-r from-indigo-500 to-violet-500 text-white shadow' : 'text-[var(--mut)]'}`}>New customer</button>
           <button onClick={() => { setTab('link'); setErr(''); }} className={`rounded-lg py-2 ${tab === 'link' ? 'bg-gradient-to-r from-indigo-500 to-violet-500 text-white shadow' : 'text-[var(--mut)]'}`}>I have my link</button>
+          <button onClick={() => { setTab('vpn'); setErr(''); }} className={`rounded-lg py-2 ${tab === 'vpn' ? 'bg-gradient-to-r from-indigo-500 to-violet-500 text-white shadow' : 'text-[var(--mut)]'}`}>VPN</button>
         </div>
+        {tab === 'vpn' && (
+          <div className="space-y-3">
+            <h3 className="text-lg font-black">VPN (WireGuard) account</h3>
+            <p className="text-xs text-[var(--mut)]">Paste the config you got from your seller (it starts with [Interface]). Then save it as a file and import it in the free WireGuard app. For one-tap connect, install the MaheHub Android app and use its VPN tab.</p>
+            <textarea className={`${pInp} h-32 font-mono text-[11px]`} placeholder={'[Interface]\nPrivateKey = …\n[Peer]\n…'} value={vconf} onChange={(e) => { setVconf(e.target.value); setVok(false); }} autoCapitalize="off" autoCorrect="off" />
+            {err && <div className="text-xs font-semibold text-rose-500">{err}</div>}
+            {!vok && <button className={pPrimary} onClick={() => { const t = vconf.trim(); if (!/\[Interface\]/i.test(t) || !/PrivateKey\s*=/i.test(t) || !/\[Peer\]/i.test(t)) { setErr('This does not look like a VPN config. Copy the full config (it starts with [Interface]).'); return; } setErr(''); setVok(true); }}>Check config</button>}
+            {vok && (
+              <div className="space-y-2">
+                <div className="rounded-xl bg-emerald-500/15 px-3 py-2 text-sm font-bold text-emerald-500">Config looks good.</div>
+                <button className={pPrimary} onClick={() => { const b = new Blob([vconf.trim() + '\n'], { type: 'text/plain' }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = 'mahehub.conf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }}>Download .conf file</button>
+                <ol className="list-decimal space-y-1 pl-5 text-xs text-[var(--mut)]"><li>Install the WireGuard app (App Store / Play Store).</li><li>Open it, tap +, then Import from file.</li><li>Choose mahehub.conf and switch it on.</li></ol>
+              </div>
+            )}
+          </div>
+        )}
         {tab === 'new' && pendingCode && <TrialPending phone={pendingPhone} code={pendingCode} name={name.trim()} wa={process.env.NEXT_PUBLIC_WA_BD || '8801614082537'} />}
         {tab === 'new' && !done && !pendingCode && (
           <div className="space-y-3">

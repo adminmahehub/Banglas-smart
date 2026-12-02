@@ -12,10 +12,16 @@ export default function PromoStrip({ sc, dark, onLink }: { sc: SiteContent; dark
       {p.title ? <div className={`mb-3 px-1 text-lg font-black ${dark ? 'text-white' : 'text-slate-900'}`}>{p.title}</div> : null}
       <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2">
         {p.items.map((it, k) => {
-          const img = <img src={it.image} alt="" loading="lazy" className="block w-full rounded-2xl object-cover shadow-md" />;
-          return it.url
-            ? <button key={k} type="button" onClick={() => open(it.url!)} className="w-[88%] shrink-0 snap-center text-left active:scale-[0.99] sm:w-[360px]">{img}</button>
-            : <div key={k} className="w-[88%] shrink-0 snap-center sm:w-[360px]">{img}</div>;
+          const img = <img src={it.image} alt={it.title || ''} loading="lazy" className="block w-full rounded-2xl object-cover shadow-md" />;
+          const head = it.title ? <div className={`mb-2 px-1 text-sm font-black ${dark ? 'text-white' : 'text-slate-900'}`}>{it.title}</div> : null;
+          return (
+            <div key={k} className="w-[88%] shrink-0 snap-center sm:w-[360px]">
+              {head}
+              {it.url
+                ? <button type="button" onClick={() => open(it.url!)} className="block w-full text-left active:scale-[0.99]">{img}</button>
+                : img}
+            </div>
+          );
         })}
       </div>
     </section>

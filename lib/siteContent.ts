@@ -25,7 +25,7 @@ export type CustomSec = {
 };
 
 export type ServiceItem = { name: string; icon?: string; url: string };
-export type PromoItem = { image: string; url?: string };
+export type PromoItem = { image: string; url?: string; title?: string };
 export type ThemeCfg = {
   main?: string; green?: string; gold?: string; blue?: string; // brand colours
   bg_dark?: string; bg_light?: string; // page background
@@ -121,7 +121,7 @@ export function parseContent(raw?: string | null): SiteContent {
     out.services = { on: j.services.on !== false, title: str(j.services.title, 60), items };
   }
   if (j.promos && typeof j.promos === 'object') {
-    const items = Array.isArray(j.promos.items) ? j.promos.items.slice(0, 12).map((it: any): PromoItem => ({ image: safeUrl(it?.image), url: safeUrl(it?.url) || undefined })).filter((it: PromoItem) => it.image) : [];
+    const items = Array.isArray(j.promos.items) ? j.promos.items.slice(0, 12).map((it: any): PromoItem => ({ image: safeUrl(it?.image), url: safeUrl(it?.url) || undefined, title: str(it?.title, 80) || undefined })).filter((it: PromoItem) => it.image) : [];
     out.promos = { on: j.promos.on !== false, title: str(j.promos.title, 60), items };
   }
   if (j.text && typeof j.text === 'object') {
