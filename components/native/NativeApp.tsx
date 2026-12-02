@@ -24,9 +24,10 @@ import QrModal from '../QrModal';
 import ResellerPanel from '../ResellerPanel';
 import NoticeCard from '../NoticeCard';
 import TrialPending from '../TrialPending';
-import { CustomBlock } from '../SiteBlocks';
+import { CustomBlock, MediaView } from '../SiteBlocks';
 import PopupNotice from '../PopupNotice';
 import ServicesGrid from '../ServicesGrid';
+import PromoStrip from '../PromoStrip';
 import { parseContent, orderedIds } from '../../lib/siteContent';
 
 const FN = (process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ssaqdsqopxclkplstpzj.supabase.co') + '/functions/v1';
@@ -36,6 +37,7 @@ const ACT = FN + '/dns-activate';
 const LOGIN = FN + '/dns-login';
 const SITE = 'https://smartdns.mahehub.com';
 const TOKEN_KEY = 'mh_token';
+const VPNCONF_KEY = 'mh_vpn_conf';
 const THEME_KEY = 'mh_theme';
 const DEVICE_KEY = 'mh_device';
 
@@ -144,12 +146,19 @@ export default function NativeApp() {
   const [wgBusy, setWgBusy] = useState('');
   const [wgMsg, setWgMsg] = useState('');
   const [wgUp, setWgUp] = useState(false);
+  const [vpnConf, setVpnConf] = useState('');
+  useEffect(() => { Preferences.get({ key: VPNCONF_KEY }).then((r) => { if (r.value) setVpnConf(r.value); }).catch(() => { /* ignore */ }); }, []);
+  const saveVpn = async (text: string) => { setVpnConf(text); try { await Preferences.set({ key: VPNCONF_KEY, value: text }); } catch { /* ignore */ } };
+  const removeVpn = async () => {
+    try { if (wgUp) { await MaheNative.wgDisconnect(); setWgUp(false); } } catch { /* ignore */ }
+    setVpnConf(''); try { await Preferences.remove({ key: VPNCONF_KEY }); } catch { /* ignore */ }
+  };
   useEffect(() => { if (Capacitor.getPlatform() === 'android') MaheNative.wgStatus().then((r: any) => setWgUp(!!r?.up)).catch(() => { /* old build: no tunnel */ }); }, []);
   async function wgToggle() {
     setWgBusy('toggle'); setWgMsg('');
     try {
       if (wgUp) { await MaheNative.wgDisconnect(); setWgUp(false); setWgMsg('VPN disconnected.'); return; }
-      const t = await wgConf();
+      const t = (!token && vpnConf) ? vpnConf : await wgConf();
       if (!t) return;
       await MaheNative.wgConnect({ text: t });
       setWgUp(true); setWgMsg('VPN connected. A key icon shows at the top of your phone.');
@@ -334,6 +343,7 @@ export default function NativeApp() {
   if (!ready) return <div style={vars} className="h-[100dvh] bg-[var(--bg)]" />;
 
   const logged = !!token;
+  const vpnOnly = !token && !!vpnConf && Capacitor.getPlatform() === 'android'; // VPN-panel customer: no DNS login, only a WireGuard config
   const customerOnly = logged && !staff; // a customer must not see the Reseller tab
   const tabs: [Tab, string, React.ReactNode][] = [
     ['home', 'Home', <Home key="h" className="h-[22px] w-[22px]" />],
@@ -357,9 +367,30 @@ export default function NativeApp() {
     </>
   );
 
+  const setupVideoUrl = (() => { const sv = parseContent(site.site_content).setup; return (isIos ? sv?.ios_video : sv?.android_video) || sv?.android_video || sv?.ios_video || ''; })();
+  const SetupVideoCard = setupVideoUrl ? (
+    <div className={`${card} mb-4`}>
+      <div className="mb-2 text-sm font-black">How to set up (video)</div>
+      <MediaView item={{ kind: 'video', url: setupVideoUrl }} className="w-full rounded-2xl bg-black/20" />
+    </div>
+  ) : null;
   const HomeTab = (
     <div className="mh-in">
-      {logged && info?.found && Capacitor.getPlatform() === 'android' ? (
+      {vpnOnly ? (
+        <div className="mb-4 overflow-hidden rounded-[28px] border border-[var(--line)] bg-[var(--card)] p-5 text-center shadow-[var(--shadow)]">
+          <div className="text-left"><div className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">MaheHub VPN</div><div className="text-sm font-black">Your VPN account is saved on this phone</div></div>
+          <button
+            aria-label={wgUp ? 'Disconnect VPN' : 'Connect VPN'}
+            disabled={wgBusy === 'toggle'}
+            onClick={() => { tap(); wgToggle(); }}
+            className={`mx-auto mt-6 grid h-44 w-44 place-items-center rounded-full text-white transition active:scale-95 disabled:opacity-60 ${wgUp ? 'bg-gradient-to-br from-emerald-400 to-green-600 shadow-[0_0_0_10px_rgba(16,185,129,0.15),0_18px_40px_rgba(16,185,129,0.45)]' : 'bg-gradient-to-br from-sky-400 to-indigo-600 shadow-[0_0_0_10px_rgba(99,102,241,0.15),0_18px_40px_rgba(79,70,229,0.45)]'}`}
+          >
+            <span className="flex flex-col items-center gap-2"><Power className="h-16 w-16" strokeWidth={2.4} /><span className="text-sm font-black tracking-wide">{wgBusy === 'toggle' ? 'Please wait…' : wgUp ? 'CONNECTED' : 'TAP TO CONNECT'}</span></span>
+          </button>
+          <div className="mt-4 text-xs font-semibold text-[var(--mut)]">{wgMsg || (wgUp ? 'Tap the button to disconnect.' : 'Allow the VPN permission the first time.')}</div>
+          <button className="mt-4 text-xs font-bold text-rose-500" onClick={() => { tap(); removeVpn(); }}>Remove this VPN account</button>
+        </div>
+      ) : logged && info?.found && Capacitor.getPlatform() === 'android' ? (
         <div className="mb-4 overflow-hidden rounded-[28px] border border-[var(--line)] bg-[var(--card)] p-5 text-center shadow-[var(--shadow)]">
           <div className="flex items-center justify-between gap-2 text-left">
             <div className="min-w-0">
@@ -428,6 +459,8 @@ export default function NativeApp() {
       <div className="mb-3 space-y-3">{notices.slice(0, 2).map((n) => (<NoticeCard key={n.id} kind={n.kind} title={n.title} body={n.body} />))}</div>
 
       <ServicesGrid sc={parseContent(site.site_content)} dark={theme === 'dark'} onLink={(u) => openLink(u)} />
+      <PromoStrip sc={parseContent(site.site_content)} dark={theme === 'dark'} onLink={(u) => openLink(u)} />
+      {SetupVideoCard}
 
       {(() => {
         // sections (text, images, videos, galleries, offers) made by the admin in the Website Editor show here too
@@ -445,7 +478,7 @@ export default function NativeApp() {
         </div>
       </div>
 
-      {!(logged && info?.found) && (<>
+      {!((logged && info?.found) || vpnOnly) && (<>
       {!isIos && (
         <>
           <div className="mb-2 mt-2 px-1 text-lg font-black">Expat package rates</div>
@@ -497,7 +530,7 @@ export default function NativeApp() {
     </div>
   );
 
-  const LoginForm = <LoginCard onToken={(t) => { saveToken(t); setTab('home'); }} />;
+  const LoginForm = <LoginCard onToken={(t) => { saveToken(t); setTab('home'); }} onVpn={(c) => { saveVpn(c); setTab('home'); }} />;
 
   const AccountTab = (
     <div className="mh-in">
@@ -551,6 +584,7 @@ export default function NativeApp() {
 
   const SetupTab = (
     <div className="mh-in">
+      {SetupVideoCard}
       {logged && info?.found && info.valid ? (
         <>
           {isIos ? (
@@ -614,6 +648,7 @@ export default function NativeApp() {
     return (
       <div className="mh-in">
         <ServicesGrid sc={sc} dark={theme === 'dark'} onLink={(u) => openLink(u)} />
+        <PromoStrip sc={sc} dark={theme === 'dark'} onLink={(u) => openLink(u)} />
         {blocks.length > 0 && <div className="mb-4 space-y-6 [&_section]:!px-0">{blocks.map((c) => (<CustomBlock key={c.id} c={c} dark={theme === 'dark'} />))}</div>}
         {!hasGrid && !blocks.length && <div className={card}><div className="font-black">More services are coming soon</div><p className="mt-1 text-sm text-[var(--mut)]">Ask support on WhatsApp about SIM, NID, passport and other services.</p><button className={`${primary} mt-3`} onClick={() => wa(waBd, `Hello MaheHub, I want to know about your other services.${idTxt}`)}><MessageCircle className="h-4 w-4" />Ask on WhatsApp</button></div>}
       </div>
@@ -795,12 +830,13 @@ export default function NativeApp() {
   );
 }
 
-function LoginCard({ onToken }: { onToken: (t: string) => void }) {
+function LoginCard({ onToken, onVpn }: { onToken: (t: string) => void; onVpn: (conf: string) => void }) {
   const [pendCode, setPendCode] = useState('');
   const [pendPhone, setPendPhone] = useState('');
   const [waNum, setWaNum] = useState('8801614082537');
   useEffect(() => { supabase.from('app_settings').select('value').eq('key', 'support_whatsapp_bd').maybeSingle().then(({ data }) => { if (data?.value) setWaNum(String(data.value)); }); }, []);
-  const [mode, setMode] = useState<'phone' | 'new' | 'link'>('phone');
+  const [mode, setMode] = useState<'phone' | 'new' | 'link' | 'vpn'>('phone');
+  const [vconf, setVconf] = useState('');
   const [link, setLink] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -851,7 +887,7 @@ function LoginCard({ onToken }: { onToken: (t: string) => void }) {
     onToken(data.token);
   }
 
-  const tabBtn = (id: 'phone' | 'new' | 'link', label: string) => (
+  const tabBtn = (id: 'phone' | 'new' | 'link' | 'vpn', label: string) => (
     <button onClick={() => { setMode(id); setErr(''); }} className={`rounded-xl py-2.5 ${mode === id ? 'bg-gradient-to-r from-indigo-500 to-violet-500 text-white shadow' : 'text-[var(--mut)]'}`}>{label}</button>
   );
 
@@ -859,8 +895,8 @@ function LoginCard({ onToken }: { onToken: (t: string) => void }) {
     <div className={card}>
       <div className="mb-1 text-xl font-black">Customer account</div>
       <p className="mb-4 text-xs text-[var(--mut)]">Log in with your phone number and customer ID, or start a free trial.</p>
-      <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-[var(--soft)] p-1 text-xs font-black">
-        {tabBtn('phone', 'Phone login')}{tabBtn('new', 'Free trial')}{tabBtn('link', 'My link')}
+      <div className="mb-4 grid grid-cols-4 gap-1 rounded-2xl bg-[var(--soft)] p-1 text-[11px] font-black">
+        {tabBtn('phone', 'Phone')}{tabBtn('new', 'Free trial')}{tabBtn('link', 'My link')}{tabBtn('vpn', 'VPN')}
       </div>
       <div className="space-y-3">
         {mode === 'phone' && (
@@ -880,6 +916,21 @@ function LoginCard({ onToken }: { onToken: (t: string) => void }) {
             {err && <div className="text-xs font-semibold text-rose-500">{err}</div>}
             <button className={primary} onClick={loginLink}>Log in</button>
             <p className="text-center text-xs text-[var(--mut)]">Tip: if your seller sent you the link on WhatsApp, just tap it and this app opens.</p>
+          </>
+        )}
+        {mode === 'vpn' && (
+          <>
+            <p className="text-xs text-[var(--mut)]">Bought a VPN (WireGuard) account? In your seller&apos;s panel tap <b>Copy config</b>, then paste it here. Or paste from the clipboard.</p>
+            <textarea className={`${inp} h-32 font-mono text-[11px]`} placeholder={'[Interface]\nPrivateKey = …\n[Peer]\n…'} value={vconf} onChange={(e) => setVconf(e.target.value)} autoCapitalize="off" autoCorrect="off" />
+            <button className={ghost} onClick={async () => { try { const t = await navigator.clipboard.readText(); if (t) setVconf(t); } catch { setErr('Could not read the clipboard. Long-press the box and paste.'); } }}>Paste from clipboard</button>
+            {err && <div className="text-xs font-semibold text-rose-500">{err}</div>}
+            <button className={primary} onClick={() => {
+              setErr('');
+              const t = vconf.trim();
+              if (!/\[Interface\]/i.test(t) || !/PrivateKey\s*=/i.test(t) || !/\[Peer\]/i.test(t)) return setErr('This does not look like a VPN config. Copy the full config from the panel (it starts with [Interface]).');
+              onVpn(t);
+            }}>Save VPN account</button>
+            <p className="text-center text-[11px] text-[var(--mut)]">Your config is saved only on this phone. After saving, the Home screen shows the Connect button.</p>
           </>
         )}
         {mode === 'new' && pendCode && <TrialPending phone={pendPhone} code={pendCode} name={name.trim()} wa={waNum} onToken={onToken} onOpen={(u) => openLink(u)} />}

@@ -148,6 +148,7 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
     if (Object.keys(hr).length) o.hero = hr;
     const tx: any = {}; for (const [k, v] of Object.entries(c.text || {})) if (v && v.trim()) tx[k] = v;
     if (Object.keys(tx).length) o.text = tx;
+    if (c.promos && (c.promos.items || []).some((i) => i.image && i.image.trim())) o.promos = { on: c.promos.on !== false, title: c.promos.title || undefined, items: (c.promos.items || []).filter((i) => i.image && i.image.trim()).map((i) => ({ image: i.image, url: i.url?.trim() || undefined })) };
     if (c.services && (c.services.items || []).some((i) => i.name.trim() && i.url.trim())) o.services = { on: c.services.on !== false, title: c.services.title || undefined, items: (c.services.items || []).filter((i) => i.name.trim() && i.url.trim()) };
     const isDefaultOrder = JSON.stringify(ids) === JSON.stringify(BUILTIN.map((b) => b.id));
     if (!isDefaultOrder) o.order = ids;
@@ -159,7 +160,7 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
 
   async function save() {
     // refuse links that the website would not show
-    for (const [label, u] of [['logo', c.brand?.logo], ['hero background', c.hero?.bg_image], ['hero video', c.hero?.video], ['hero picture', c.hero?.image], ['iPhone video', c.setup?.ios_video], ['popup picture', c.popup?.image], ['popup button', c.popup?.button_url], ...((c.services?.items || []).flatMap((i) => [['service icon (' + i.name + ')', i.icon], ['service link (' + i.name + ')', i.url]] as const)), ['Android video', c.setup?.android_video]] as const) {
+    for (const [label, u] of [['logo', c.brand?.logo], ['hero background', c.hero?.bg_image], ['hero video', c.hero?.video], ['hero picture', c.hero?.image], ['iPhone video', c.setup?.ios_video], ['popup picture', c.popup?.image], ['popup button', c.popup?.button_url], ...((c.promos?.items || []).flatMap((i) => [['poster picture', i.image], ['poster link', i.url]] as const)), ...((c.services?.items || []).flatMap((i) => [['service icon (' + i.name + ')', i.icon], ['service link (' + i.name + ')', i.url]] as const)), ['Android video', c.setup?.android_video]] as const) {
       if (u && !safeUrl(u)) { alert(`The ${label} link must start with https://`); return; }
     }
     setBusy(true);
@@ -320,6 +321,28 @@ export default function SiteEditor({ cls, onClose }: { cls: Cls; onClose?: () =>
           );
         })}
         <button type="button" className={`${cls.primary} text-xs`} onClick={() => upd({ services: { ...(c.services || {}), items: [...(c.services?.items || []), { name: '', url: '' }] } })}>+ Add service</button>
+      </div>
+
+      {/* POSTERS / BANNERS */}
+      <div className={`${card} p-5 space-y-3`}>
+        <div className="flex items-center justify-between gap-3"><div className="font-black">Posters / Offers (app + website)</div>
+          <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={c.promos?.on !== false} onChange={(e) => upd({ promos: { ...(c.promos || {}), on: e.target.checked } })} />Show</label></div>
+        <p className="text-xs text-[var(--mut)]">Your visa / travel / other offer posters. They show under More Services on the app Home and the website, and customers swipe through them. A link is optional: if you add one, tapping the poster opens it.</p>
+        <div><label className="text-xs font-bold text-[var(--mut)]">Section title (optional)</label><input className={inp} placeholder="Our offers" value={c.promos?.title || ''} onChange={(e) => upd({ promos: { ...(c.promos || {}), title: e.target.value } })} /></div>
+        {(c.promos?.items || []).map((it, i) => {
+          const setIt = (patch: Partial<{ image: string; url?: string }>) => upd({ promos: { ...(c.promos || {}), items: (c.promos?.items || []).map((x, k) => (k === i ? { ...x, ...patch } : x)) } });
+          return (
+            <div key={i} className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--soft)] p-3">
+              <MediaField cls={cls} kind="image" label={`Poster ${i + 1}`} value={it.image} onChange={(v) => setIt({ image: v })} />
+              <div><label className="text-xs font-bold text-[var(--mut)]">Link when tapped (optional, https://…)</label><input className={inp} value={it.url || ''} onChange={(e) => setIt({ url: e.target.value })} /></div>
+              <div className="flex gap-2">
+                <button type="button" disabled={i === 0} className={`${cls.ghost} !px-3 !py-1.5 text-xs disabled:opacity-40`} onClick={() => { const a = [...(c.promos?.items || [])]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; upd({ promos: { ...(c.promos || {}), items: a } }); }}>↑ Up</button>
+                <button type="button" className={`${cls.ghost} !px-3 !py-1.5 text-xs !text-rose-500`} onClick={() => upd({ promos: { ...(c.promos || {}), items: (c.promos?.items || []).filter((_, k) => k !== i) } })}>Remove</button>
+              </div>
+            </div>
+          );
+        })}
+        <button type="button" className={`${cls.primary} text-xs`} onClick={() => upd({ promos: { ...(c.promos || {}), items: [...(c.promos?.items || []), { image: '' }] } })}>+ Add poster</button>
       </div>
 
       {/* BRAND + COLOURS */}

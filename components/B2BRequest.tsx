@@ -183,3 +183,32 @@ export function B2BAdminCard({ cls }: { cls: { card: string; primary: string; gh
     </div>
   );
 }
+
+// Admin: clear a free-trial lock so a phone / number can start a trial again
+export function TrialResetCard({ cls }: { cls: { card: string; primary: string; ghost: string } }) {
+  const [ph, setPh] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function run(all: boolean) {
+    setMsg('');
+    if (all && !confirm('Clear the free-trial lock of ALL phones? Use this for testing only.')) return;
+    if (!all && ph.replace(/\D/g, '').length < 8) { setMsg('Enter the full number with country code (no +).'); return; }
+    setBusy(true);
+    const { data, error } = await supabase.rpc('admin_clear_trial', { p_phone: all ? null : ph });
+    setBusy(false);
+    if (error) { setMsg(error.message); return; }
+    setMsg(`Done. Phones unlocked: ${data?.phones ?? 0}${all ? '' : `, old trial accounts removed: ${data?.accounts ?? 0}`}. The phone can start a free trial again.`);
+  }
+  return (
+    <div className={`${cls.card} p-5 space-y-3`}>
+      <div className="font-black">Free trial: clear lock</div>
+      <p className="text-xs opacity-70">If a phone says &ldquo;This phone has already used a free trial&rdquo;, enter the number it used and tap Clear. Paid accounts are never removed.</p>
+      <input className="w-full rounded-xl border px-3 py-2.5 text-sm bg-transparent" inputMode="tel" placeholder="Number with country code, no + (8801712345678)" value={ph} onChange={(e) => setPh(e.target.value)} />
+      <div className="grid grid-cols-2 gap-2">
+        <button className={cls.primary} disabled={busy} onClick={() => run(false)}>Clear this number</button>
+        <button className={cls.ghost} disabled={busy} onClick={() => run(true)}>Clear ALL (testing)</button>
+      </div>
+      {msg && <div className="text-xs font-semibold">{msg}</div>}
+    </div>
+  );
+}

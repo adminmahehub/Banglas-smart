@@ -25,6 +25,7 @@ export type CustomSec = {
 };
 
 export type ServiceItem = { name: string; icon?: string; url: string };
+export type PromoItem = { image: string; url?: string };
 export type ThemeCfg = {
   main?: string; green?: string; gold?: string; blue?: string; // brand colours
   bg_dark?: string; bg_light?: string; // page background
@@ -39,6 +40,7 @@ export type SiteContent = {
   setup?: { ios_video?: string; android_video?: string };
   popup?: { on?: boolean; title?: string; text?: string; image?: string; button_text?: string; button_url?: string };
   services?: { on?: boolean; title?: string; items?: ServiceItem[] };
+  promos?: { on?: boolean; title?: string; items?: PromoItem[] };
   text?: Record<string, string>;
   order?: string[]; // ids of built-in and custom sections, top to bottom
   hidden?: string[]; // built-in sections switched off
@@ -117,6 +119,10 @@ export function parseContent(raw?: string | null): SiteContent {
   if (j.services && typeof j.services === 'object') {
     const items = Array.isArray(j.services.items) ? j.services.items.slice(0, 24).map((it: any): ServiceItem => ({ name: str(it?.name, 40) || '', icon: safeUrl(it?.icon) || undefined, url: safeUrl(it?.url) })).filter((it: ServiceItem) => it.name.trim() && it.url) : [];
     out.services = { on: j.services.on !== false, title: str(j.services.title, 60), items };
+  }
+  if (j.promos && typeof j.promos === 'object') {
+    const items = Array.isArray(j.promos.items) ? j.promos.items.slice(0, 12).map((it: any): PromoItem => ({ image: safeUrl(it?.image), url: safeUrl(it?.url) || undefined })).filter((it: PromoItem) => it.image) : [];
+    out.promos = { on: j.promos.on !== false, title: str(j.promos.title, 60), items };
   }
   if (j.text && typeof j.text === 'object') {
     out.text = {};
