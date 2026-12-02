@@ -18,7 +18,7 @@ import {
   LayoutGrid, Phone, Power, RefreshCw, Send, Settings, ShieldCheck, Sparkles, Sun, User, UserCircle, X, Youtube, Zap,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { copyText, openLink } from '../../lib/nativeBridge';
+import { copyText, openLink, saveTextFile } from '../../lib/nativeBridge';
 import { cleanPhone, parsePlans } from '../Storefront';
 import QrModal from '../QrModal';
 import ResellerPanel from '../ResellerPanel';
@@ -40,6 +40,17 @@ const TOKEN_KEY = 'mh_token';
 const VPNCONF_KEY = 'mh_vpn_conf';
 const THEME_KEY = 'mh_theme';
 const DEVICE_KEY = 'mh_device';
+// The same screens also run on the website for customers (WEB = true): same login, same Home, but no phone ID, no one-tap tunnel.
+const WEB = process.env.NEXT_PUBLIC_APP_MODE !== 'native';
+const APK_URL = 'https://github.com/adminmahehub/banglas-smart/releases/download/app-latest/MaheHub.apk';
+function webId(): string {
+  let wd = '';
+  try {
+    wd = localStorage.getItem('mh_wd') || '';
+    if (!/^[A-Za-z0-9_-]{8,60}$/.test(wd)) { wd = (crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now()).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); localStorage.setItem('mh_wd', wd); }
+  } catch { /* storage blocked */ }
+  return wd;
+}
 
 type Theme = 'light' | 'dark';
 type Info = {
@@ -110,6 +121,7 @@ async function tap() { try { await Haptics.impact({ style: ImpactStyle.Light });
 // The phone's own ID. An account is locked to ONE phone (not to a Wi-Fi), so this is sent with login and activation.
 let deviceIdCache = '';
 export async function getDeviceId(): Promise<string> {
+  if (WEB) return '';
   if (deviceIdCache) return deviceIdCache;
   let id = '';
   try { id = ((await Device.getId()).identifier || '').replace(/[^A-Za-z0-9_-]/g, ''); } catch { /* fall back below */ }
@@ -124,8 +136,11 @@ export async function getDeviceId(): Promise<string> {
   return deviceIdCache;
 }
 
-export default function NativeApp() {
-  const isIos = Capacitor.getPlatform() === 'ios';
+export default function NativeApp({ onBack, onReseller }: { onBack?: () => void; onReseller?: () => void } = {}) {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const PLAT = WEB ? ((/iPhone|iPad|iPod/i.test(ua) || (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) ? 'ios' : 'android') : Capacitor.getPlatform();
+  const isIos = PLAT === 'ios';
+  const isAnd = !WEB && PLAT === 'android'; // the real Android app: one-tap tunnel inside the app
   const [ready, setReady] = useState(false);
   const [theme, setTheme] = useState<Theme>('light');
   const [token, setToken] = useState('');
@@ -154,7 +169,7 @@ export default function NativeApp() {
     try { if (wgUp) { await MaheNative.wgDisconnect(); setWgUp(false); } } catch { /* ignore */ }
     setVpnConf(''); try { await Preferences.remove({ key: VPNCONF_KEY }); } catch { /* ignore */ }
   };
-  useEffect(() => { if (Capacitor.getPlatform() === 'android') MaheNative.wgStatus().then((r: any) => setWgUp(!!r?.up)).catch(() => { /* old build: no tunnel */ }); }, []);
+  useEffect(() => { if (isAnd) MaheNative.wgStatus().then((r: any) => setWgUp(!!r?.up)).catch(() => { /* old build: no tunnel */ }); }, []);
   async function wgToggle() {
     setWgBusy('toggle'); setWgMsg('');
     try {
@@ -248,7 +263,8 @@ export default function NativeApp() {
   const activate = useCallback(async (t: string) => {
     setAuto('busy');
     try {
-      const r = await fetch(`${ACT}?t=${encodeURIComponent(t)}&d=${encodeURIComponent(await getDeviceId())}`, { cache: 'no-store' });
+      const idq = WEB ? (webId() ? `&wd=${encodeURIComponent(webId())}` : '') : `&d=${encodeURIComponent(await getDeviceId())}`;
+      const r = await fetch(`${ACT}?t=${encodeURIComponent(t)}${idq}`, { cache: 'no-store' });
       const d = await r.json().catch(() => ({ ok: false, error: 'error' }));
       if (d?.ok) { setAuto('ok'); setInfo((i) => (i ? { ...i, bound_ip: d.ip || i.bound_ip } : i)); }
       else setAuto(d?.error === 'device_locked' ? 'device_locked' : d?.error === 'locked' ? 'locked' : d?.error === 'ipv6' ? 'ipv6' : d?.error === 'vpn_on' ? 'vpn_on' : d?.error === 'expired' ? 'expired' : 'error');
@@ -333,6 +349,21 @@ export default function NativeApp() {
     }
   }
   async function wgQr() { setWgBusy('qr'); const t = await wgConf(); setWgBusy(''); if (t) setQr(t); }
+  // Website: no tunnel can be started from a browser. We hand the config to the WireGuard app (share sheet) or download it.
+  async function wgWebOpen(confText?: string) {
+    setWgBusy('web');
+    const t = confText ?? await wgConf();
+    setWgBusy('');
+    if (!t) return;
+    const name = `${wgFileName()}.conf`;
+    try {
+      const file = new File([t], name, { type: 'text/plain' });
+      const nav: any = navigator;
+      if (nav.canShare && nav.canShare({ files: [file] })) { await nav.share({ files: [file], title: 'MaheHub VPN' }); setWgMsg('Choose WireGuard in the list, tap Add, then switch the tunnel on.'); return; }
+    } catch (e: any) { if (/abort|cancel/i.test(String(e?.name || e?.message || ''))) return; }
+    try { await saveTextFile(name, t); setWgMsg(`Downloaded ${name}. Open WireGuard → + → Import from file → pick it, then switch the tunnel on.`); } catch { setWgMsg('Could not download the file. Use "Show QR code" and scan it from WireGuard.'); }
+  }
+  function dlProfile() { window.location.href = `${BASE}?t=${encodeURIComponent(token)}&download=profile`; }
 
   const waBd = site.support_whatsapp_bd || '8801614082537';
   const waMy = site.support_whatsapp_my || '60173103546';
@@ -349,8 +380,8 @@ export default function NativeApp() {
   if (!ready) return <div style={vars} className="h-[100dvh] bg-[var(--bg)]" />;
 
   const logged = !!token;
-  const vpnOnly = !token && !!vpnConf && Capacitor.getPlatform() === 'android'; // VPN-panel customer: no DNS login, only a WireGuard config
-  const customerOnly = logged && !staff; // a customer must not see the Reseller tab
+  const vpnOnly = !token && !!vpnConf && (isAnd || WEB); // VPN-panel customer: no DNS login, only a WireGuard config
+  const customerOnly = WEB || (logged && !staff); // a customer must not see the Reseller tab
   const tabs: [Tab, string, React.ReactNode][] = [
     ['home', 'Home', <Home key="h" className="h-[22px] w-[22px]" />],
     ['account', 'Account', <User key="a" className="h-[22px] w-[22px]" />],
@@ -388,7 +419,7 @@ export default function NativeApp() {
           <button
             aria-label={wgUp ? 'Disconnect VPN' : 'Connect VPN'}
             disabled={wgBusy === 'toggle'}
-            onClick={() => { tap(); wgToggle(); }}
+            onClick={() => { tap(); if (WEB) wgWebOpen(vpnConf); else wgToggle(); }}
             className={`mx-auto mt-6 grid h-44 w-44 place-items-center rounded-full text-white transition active:scale-95 disabled:opacity-60 ${wgUp ? 'bg-gradient-to-br from-emerald-400 to-green-600 shadow-[0_0_0_10px_rgba(16,185,129,0.15),0_18px_40px_rgba(16,185,129,0.45)]' : 'bg-gradient-to-br from-sky-400 to-indigo-600 shadow-[0_0_0_10px_rgba(99,102,241,0.15),0_18px_40px_rgba(79,70,229,0.45)]'}`}
           >
             <span className="flex flex-col items-center gap-2"><Power className="h-16 w-16" strokeWidth={2.4} /><span className="text-sm font-black tracking-wide">{wgBusy === 'toggle' ? 'Please wait…' : wgUp ? 'CONNECTED' : 'TAP TO CONNECT'}</span></span>
@@ -396,7 +427,46 @@ export default function NativeApp() {
           <div className="mt-4 text-xs font-semibold text-[var(--mut)]">{wgMsg || (wgUp ? 'Tap the button to disconnect.' : 'Allow the VPN permission the first time.')}</div>
           <button className="mt-4 text-xs font-bold text-rose-500" onClick={() => { tap(); removeVpn(); }}>Remove this VPN account</button>
         </div>
-      ) : logged && info?.found && Capacitor.getPlatform() === 'android' ? (
+      ) : logged && info?.found && WEB ? (
+        <div className="mb-4 overflow-hidden rounded-[28px] border border-[var(--line)] bg-[var(--card)] p-5 text-center shadow-[var(--shadow)]">
+          <div className="flex items-center justify-between gap-2 text-left">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">•••• {info.phone_hint}</div>
+              <div className="text-sm font-black">{info.valid ? <><span className="text-lg">{info.days_left}</span> days left</> : 'Not active'} <span className="font-semibold text-[var(--mut)]">· ends {info.expiry_date}</span></div>
+            </div>
+            <span className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-black ${active ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'}`}>{info.blocked ? 'blocked' : info.status}</span>
+          </div>
+          <button
+            aria-label="Connect VPN"
+            disabled={!active || wgBusy === 'web'}
+            onClick={() => { tap(); wgWebOpen(); }}
+            className="mx-auto mt-6 grid h-44 w-44 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-[0_18px_50px_-8px_rgba(99,102,241,0.7)] transition active:scale-95 disabled:opacity-60"
+          >
+            <span className="flex flex-col items-center gap-2"><Power className="h-16 w-16" strokeWidth={2.4} /><span className="text-sm font-black tracking-wide">{wgBusy === 'web' ? 'Please wait…' : 'CONNECT VPN'}</span></span>
+          </button>
+          <div className="mt-4 text-xs font-semibold text-[var(--mut)]">{wgMsg || (active ? 'Sends your VPN to the WireGuard app. Switch it on there (first time only).' : 'Your subscription is not active. Please renew.')}</div>
+          {active && <button className="mt-2 text-xs font-bold text-indigo-500" onClick={() => { tap(); wgQr(); }}>Show QR code instead</button>}
+          {!active && <button className={`${primary} mt-3`} onClick={() => wa(waBd, `Hello, I want to renew.${idTxt}`)}><MessageCircle className="h-4 w-4" />Renew on WhatsApp</button>}
+          {info.hostname && active && (
+            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--soft)] p-3 text-left">
+              <div className="text-[11px] font-bold uppercase tracking-widest text-[var(--mut)]">Smart DNS</div>
+              {isIos ? (
+                <>
+                  <div className="mt-1 text-xs text-[var(--mut)]">iPhone: install the DNS profile once. Safari downloads it, then Settings → Profile Downloaded → Install.</div>
+                  <button className={`${primary} mt-3`} onClick={() => { tap(); dlProfile(); }}>Download DNS profile</button>
+                </>
+              ) : (
+                <>
+                  <div className="mt-1 break-all font-mono text-xs">{info.hostname}</div>
+                  <button className={`${primary} mt-3`} onClick={() => copy(info.hostname || '', 'DNS hostname copied')}>Copy DNS</button>
+                  <div className="mt-2 text-[11px] text-[var(--mut)]">Paste it in Settings → Network &amp; internet → Private DNS → “provider hostname” → Save.</div>
+                </>
+              )}
+            </div>
+          )}
+          {!isIos && <button className={`${ghost} mt-3`} onClick={() => openLink(APK_URL)}>⬇ Get the Android app for one-tap connect</button>}
+        </div>
+      ) : logged && info?.found && isAnd ? (
         <div className="mb-4 overflow-hidden rounded-[28px] border border-[var(--line)] bg-[var(--card)] p-5 text-center shadow-[var(--shadow)]">
           <div className="flex items-center justify-between gap-2 text-left">
             <div className="min-w-0">
@@ -597,7 +667,7 @@ export default function NativeApp() {
             <div className={card}>
               <div className="mb-1 font-black">1. Install DNS profile</div>
               <p className="mb-3 text-sm text-[var(--mut)]">Tap the button. Safari opens and downloads the profile. Then go to Settings → “Profile Downloaded” → Install.</p>
-              <button className={primary} onClick={() => openLink(`${BASE}?t=${encodeURIComponent(token)}&download=profile`)}>Download profile</button>
+              <button className={primary} onClick={() => (WEB ? dlProfile() : openLink(`${BASE}?t=${encodeURIComponent(token)}&download=profile`))}>Download profile</button>
             </div>
           ) : (
             <div className={card}>
@@ -627,10 +697,10 @@ export default function NativeApp() {
             </ol>
             <p className="mb-3 text-xs text-[var(--mut)]">Keep this config private. It works on one phone only.</p>
             <div className="space-y-2">
-              {Capacitor.getPlatform() === 'android' && <button className={`${wgUp ? 'w-full rounded-2xl bg-rose-600 px-4 py-4 text-base font-black text-white' : primary} disabled:opacity-70`} disabled={!!wgBusy} onClick={wgToggle}>{wgBusy === 'toggle' ? 'Please wait…' : wgUp ? '⏻ Disconnect VPN' : '⏻ Connect VPN (one tap)'}</button>}
+              {isAnd && <button className={`${wgUp ? 'w-full rounded-2xl bg-rose-600 px-4 py-4 text-base font-black text-white' : primary} disabled:opacity-70`} disabled={!!wgBusy} onClick={wgToggle}>{wgBusy === 'toggle' ? 'Please wait…' : wgUp ? '⏻ Disconnect VPN' : '⏻ Connect VPN (one tap)'}</button>}
               <button className={ghost} onClick={() => openLink(isIos ? 'https://apps.apple.com/app/wireguard/id1441195209' : 'https://play.google.com/store/apps/details?id=com.wireguard.android')}>1. Get the WireGuard app ({isIos ? 'App Store' : 'Play Store'})</button>
-              <button className={primary} disabled={!!wgBusy} onClick={Capacitor.getPlatform() === 'android' ? wgDirect : wgShare}>{wgBusy === 'direct' || wgBusy === 'share' ? 'Please wait…' : 'Open in WireGuard'}</button>
-              {Capacitor.getPlatform() === 'android' && <button className={ghost} disabled={!!wgBusy} onClick={wgSave}>{wgBusy === 'save' ? 'Please wait…' : 'Save file to phone'}</button>}
+              <button className={primary} disabled={!!wgBusy} onClick={isAnd ? wgDirect : WEB ? () => wgWebOpen() : wgShare}>{wgBusy === 'direct' || wgBusy === 'share' || wgBusy === 'web' ? 'Please wait…' : WEB ? 'Send VPN to WireGuard' : 'Open in WireGuard'}</button>
+              {isAnd && <button className={ghost} disabled={!!wgBusy} onClick={wgSave}>{wgBusy === 'save' ? 'Please wait…' : 'Save file to phone'}</button>}
               <button className={ghost} disabled={!!wgBusy} onClick={wgQr}>{wgBusy === 'qr' ? 'Please wait…' : 'Show QR code'}</button>
             </div>
             {wgMsg && <div className="mt-3 text-center text-xs text-amber-500">{wgMsg}</div>}
@@ -736,8 +806,8 @@ export default function NativeApp() {
             <Row key={t} icon={<FileText className="h-5 w-5" />} color="bg-slate-500/15 text-slate-500" label={t} onClick={() => openLink(SITE.replace(/\/$/, '') + u)} />
           ))}
         </div>
-        <button className={`${ghost} mb-3`} onClick={() => openLink(SITE)}><Globe className="h-4 w-4" />Open website</button>
-        <p className="pb-2 text-center text-[11px] text-[var(--mut)]">MaheHub · {isIos ? 'iOS' : 'Android'} app</p>
+        {!WEB && <button className={`${ghost} mb-3`} onClick={() => openLink(SITE)}><Globe className="h-4 w-4" />Open website</button>}
+        <p className="pb-2 text-center text-[11px] text-[var(--mut)]">MaheHub · {WEB ? 'Website' : isIos ? 'iOS app' : 'Android app'}</p>
       </div>
     );
   })();
@@ -775,7 +845,7 @@ export default function NativeApp() {
                 ['Home', <Home key="1" className="h-5 w-5" />, () => go('home')],
                 ['Account', <User key="2" className="h-5 w-5" />, () => go('account')],
                 ['Setup guide', <Settings key="3" className="h-5 w-5" />, () => go('setup')],
-                ['Reseller panel', <Briefcase key="4" className="h-5 w-5" />, () => go('reseller')],
+                ...(WEB ? ([['Reseller / Admin login', <Briefcase key="4" className="h-5 w-5" />, () => onReseller?.()], ['Back to website', <Globe key="4b" className="h-5 w-5" />, () => onBack?.()]] as [string, React.ReactNode, () => void][]) : ([['Reseller panel', <Briefcase key="4" className="h-5 w-5" />, () => go('reseller')]] as [string, React.ReactNode, () => void][])),
                 ['More', <MoreHorizontal key="5" className="h-5 w-5" />, () => go('more')],
               ] as [string, React.ReactNode, () => void][]).map(([l, ic, fn]) => (
                 <button key={l} onClick={() => { setDrawer(false); fn(); }} className="mh-press flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-[var(--soft)]"><span className="text-indigo-500">{ic}</span>{l}</button>
@@ -791,7 +861,7 @@ export default function NativeApp() {
             <div className="mx-5 my-3 border-t border-[var(--line)]" />
             <div className="px-3 pb-4">
               <button onClick={() => { tap(); changeTheme(theme === 'dark' ? 'light' : 'dark'); }} className="mh-press flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-[var(--soft)]"><span className="text-indigo-500">{theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}</span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
-              <button onClick={() => { setDrawer(false); openLink(SITE); }} className="mh-press flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-[var(--soft)]"><span className="text-indigo-500"><Globe className="h-5 w-5" /></span>Open website</button>
+              {!WEB && <button onClick={() => { setDrawer(false); openLink(SITE); }} className="mh-press flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold hover:bg-[var(--soft)]"><span className="text-indigo-500"><Globe className="h-5 w-5" /></span>Open website</button>}
               {logged && <button onClick={() => { setDrawer(false); logout(); }} className="mh-press flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-rose-500 hover:bg-rose-500/10"><LogOut className="h-5 w-5" />Customer log out</button>}
             </div>
           </aside>
@@ -810,7 +880,7 @@ export default function NativeApp() {
               : <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold hover:bg-[var(--soft)]" onClick={() => { setAcct(false); go('account'); }}><User className="h-4 w-4" />Customer login</button>}
             <div className="my-1 border-t border-[var(--line)]" />
             <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--mut)]">Reseller / Admin</div>
-            {staff
+            {WEB ? <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold hover:bg-[var(--soft)]" onClick={() => { setAcct(false); onReseller?.(); }}><Briefcase className="h-4 w-4" />Reseller / Admin login</button> : staff
               ? <>
                   <div className="truncate px-3 pb-1 text-xs text-[var(--mut)]">{staff}</div>
                   <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold hover:bg-[var(--soft)]" onClick={() => { setAcct(false); go('reseller'); }}><Briefcase className="h-4 w-4" />Open panel</button>
@@ -887,7 +957,8 @@ function LoginCard({ onToken, onVpn }: { onToken: (t: string) => void; onVpn: (c
   const [err, setErr] = useState('');
 
   async function paste() {
-    try { const { Clipboard } = await import('@capacitor/clipboard'); const { value } = await Clipboard.read(); if (value) setLink(value); } catch { /* ignore */ }
+    try { const { Clipboard } = await import('@capacitor/clipboard'); const { value } = await Clipboard.read(); if (value) { setLink(value); return; } } catch { /* ignore */ }
+    try { const t = await navigator.clipboard.readText(); if (t) setLink(t); } catch { /* ignore */ }
   }
   function loginLink() {
     const t = tokenFromText(link);
@@ -903,7 +974,7 @@ function LoginCard({ onToken, onVpn }: { onToken: (t: string) => void; onVpn: (c
     if (cd && !/^[A-Za-z0-9]{6}$/.test(cd)) return setErr('The customer ID has 6 digits.');
     setBusy(true);
     try {
-      const r = await fetch(LOGIN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: ph, code: cd, device: await getDeviceId() }) });
+      const r = await fetch(LOGIN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(WEB ? { phone: ph, code: cd, web: true } : { phone: ph, code: cd, device: await getDeviceId() }) });
       const d = await r.json().catch(() => ({ ok: false, error: 'server_error' }));
       if (d?.ok && d.token) { onToken(d.token); return; }
       setErr(d?.error === 'not_found' ? 'Phone number or customer ID is not correct.'
@@ -922,7 +993,7 @@ function LoginCard({ onToken, onVpn }: { onToken: (t: string) => void; onVpn: (c
     if (name.trim().length < 2) return setErr('Please enter your name');
     if (!/^[1-9][0-9]{7,14}$/.test(ph)) return setErr('Enter country code and number together, without +. Example: 966501234567, 8801712345678, 60123456789');
     setBusy(true);
-    const { data, error } = await supabase.rpc('public_free_trial', { p_name: name.trim(), p_phone: ph, p_device: await getDeviceId(), p_manual: false });
+    const { data, error } = await supabase.rpc('public_free_trial', WEB ? { p_name: name.trim(), p_phone: ph, p_manual: true } : { p_name: name.trim(), p_phone: ph, p_device: await getDeviceId(), p_manual: false });
     setBusy(false);
     if (data?.pending && data?.code) { setPendCode(String(data.code)); setPendPhone(ph); return; }
     if (error || !data?.token) return setErr(error?.message || 'Could not create the trial. Please try again.');

@@ -35,9 +35,14 @@ Deno.serve(async (req) => {
   const code = String(body?.code ?? "").slice(0, 16);
   const dRaw = String(body?.device ?? "").trim();
   const device = /^[A-Za-z0-9_-]{8,64}$/.test(dRaw) ? dRaw : "";
-  if (!device) return json({ ok: false, error: "invalid" }, 400);
-
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  // website login (no phone ID): same checks and rate limits, but the account is NOT bound to this browser
+  if (body?.web === true && !device) {
+    const w = await admin.rpc("dns_login_web", { p_phone: phone, p_code: code, p_ip: clientIp(req) });
+    if (w.error) return json({ ok: false, error: "server_error" }, 500);
+    return json(w.data);
+  }
+  if (!device) return json({ ok: false, error: "invalid" }, 400);
   const { data, error } = await admin.rpc("dns_login", { p_phone: phone, p_code: code, p_device: device, p_ip: clientIp(req) });
   if (error) return json({ ok: false, error: "server_error" }, 500);
   return json(data);

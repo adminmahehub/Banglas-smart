@@ -13,10 +13,13 @@ import {
   CreditPackage
 } from '../lib/suauthData';
 import ResellerPanel from './ResellerPanel';
-import { CustomerAccess, parsePlans, cleanPhone } from './Storefront';
+import { parsePlans, cleanPhone } from './Storefront';
 import { CustomBlock, MediaView } from './SiteBlocks';
 import { B2BRequestForm, B2BDocs } from './B2BRequest';
 import PopupNotice from './PopupNotice';
+import dynamic from 'next/dynamic';
+// The customer side of the website is the same screen as the Android app (login, Home with VPN, setup, services, offers).
+const WebCustomerApp = dynamic(() => import('./native/NativeApp'), { ssr: false });
 import ServicesGrid from './ServicesGrid';
 import PromoStrip from './PromoStrip';
 import { parseContent, orderedIds, tx, themeCss, embedFor, DEFAULT_BRAND } from '../lib/siteContent';
@@ -1047,7 +1050,7 @@ export default function MaheHubEnterpriseSystem({ initialView = 'store' }: { ini
       {/* 1. VIEW: PUBLIC TELECOM STOREFRONT (Fast, Secure, Smart DNS) */}
       {/* ========================================================================= */}
       {currentView === 'account' && (accountType === 'customer'
-        ? <CustomerAccess onBack={() => setCurrentView('store')} onAccountType={setAccountType} />
+        ? <div className="fixed inset-0 z-[100]"><WebCustomerApp onBack={() => setCurrentView('store')} onReseller={() => setAccountType('reseller')} /></div>
         : <ResellerPanel startSignup={startSignup} onAccountType={setAccountType} onLogout={() => setCurrentView('store')} onStorefront={goHome} />)}
 
       {(currentView === 'home' || currentView === 'store') && (
