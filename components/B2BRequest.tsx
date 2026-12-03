@@ -68,6 +68,13 @@ export function B2BDocs({ dark }: { dark: boolean }) {
           <div className={box}>{`{"action":"balance"}  ->  {"ok":true,"credits":42}`}</div>
           <div className="font-black">3. Customer status</div>
           <div className={box}>{`{"action":"status","phone":"8801XXXXXXXXX"}  ->  {"ok":true,"customer":{"status":"active","expiry":"..."}}`}</div>
+          <div className="font-black">4. Renew a customer</div>
+          <div className={box}>{`{"action":"renew_customer","phone":"8801XXXXXXXXX","months":1}
+->  {"ok":true,"customer":{"phone":"8801...","customer_id":"123456","expiry":"2027-01-13"},"credits_left":40}`}</div>
+          <p>Costs 1 credit per month. Time is added on top of the current expiry (or from today if already expired).</p>
+          <div className="font-black">5. List your customers</div>
+          <div className={box}>{`{"action":"list_customers","limit":100,"offset":0}
+->  {"ok":true,"customers":[{"phone":"8801...","customer_id":"123456","status":"active","expiry":"..."}]}`}</div>
           <div className="font-black">Errors</div>
           <div className={box}>{`401 invalid_api_key · 400 invalid_phone / invalid_months (1-12) / already_exists
 402 insufficient_credits · 404 not_found`}</div>

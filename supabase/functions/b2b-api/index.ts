@@ -39,6 +39,26 @@ Deno.serve(async (req) => {
     return data ? json({ ok: true, customer: data }) : json({ ok: false, error: "not_found" }, 404);
   }
 
+  if (action === "list_customers") {
+    const { data, error } = await admin.rpc("b2b_list_customers", {
+      p_partner: partner.id, p_limit: Math.floor(Number(body?.limit ?? 100)) || 100, p_offset: Math.floor(Number(body?.offset ?? 0)) || 0,
+    });
+    if (error) return json({ ok: false, error: "failed" }, 500);
+    return json({ ok: true, customers: data });
+  }
+
+  if (action === "renew_customer") {
+    const { data, error } = await admin.rpc("b2b_renew_customer", {
+      p_partner: partner.id, p_phone: String(body?.phone ?? ""), p_months: Math.floor(Number(body?.months ?? 1)),
+    });
+    if (error) {
+      const m = String(error.message || "");
+      const known = ["invalid_months", "insufficient_credits", "not_found"].find((k) => m.includes(k));
+      return json({ ok: false, error: known ?? "failed" }, known === "insufficient_credits" ? 402 : known === "not_found" ? 404 : known ? 400 : 500);
+    }
+    return json({ ok: true, customer: { phone: data.phone, customer_id: data.customer_id, expiry: data.expiry }, credits_left: data.credits_left });
+  }
+
   if (action === "create_customer") {
     const { data, error } = await admin.rpc("b2b_create_customer", {
       p_partner: partner.id, p_phone: String(body?.phone ?? ""), p_months: Math.floor(Number(body?.months ?? 1)),
