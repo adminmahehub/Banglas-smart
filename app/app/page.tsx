@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 
 // Stable link to the real MaheHub Android app (built by GitHub Actions and published to the "app-latest" release).
-export const APK_URL = 'https://github.com/adminmahehub/banglas-smart/releases/download/app-latest/MaheHub.apk';
+const APK_URL = 'https://github.com/adminmahehub/banglas-smart/releases/download/app-latest/MaheHub.apk';
 
 export default function AppDownload() {
   useEffect(() => { window.location.replace(APK_URL); }, []);

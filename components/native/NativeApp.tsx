@@ -161,6 +161,9 @@ export default function NativeApp({ onBack, onReseller }: { onBack?: () => void;
   const [wgBusy, setWgBusy] = useState('');
   const [wgMsg, setWgMsg] = useState('');
   const [wgUp, setWgUp] = useState(false);
+  const [dnsSt, setDnsSt] = useState<{ mode: string; host: string; canWrite: boolean } | null>(null);
+  const [dnsSheet, setDnsSheet] = useState(false);
+  const [dnsBusy, setDnsBusy] = useState(false);
   const [supOpen, setSupOpen] = useState('');
   const [vpnConf, setVpnConf] = useState('');
   useEffect(() => { Preferences.get({ key: VPNCONF_KEY }).then((r) => { if (r.value) setVpnConf(r.value); }).catch(() => { /* ignore */ }); }, []);
@@ -279,6 +282,36 @@ export default function NativeApp({ onBack, onReseller }: { onBack?: () => void;
   }, [token, loadInfo]);
 
   const copy = async (text: string, msg = 'Copied') => { await copyText(text); say(msg); };
+
+  // ---- Private DNS ON/OFF (Android app only) ----
+  const dnsPlugin = useCallback(async () => { const { registerPlugin } = await import('@capacitor/core'); return registerPlugin('MaheNative') as any; }, []);
+  const dnsRefresh = useCallback(async () => {
+    if (!isAnd) return;
+    try { const r = await (await dnsPlugin()).dnsStatus(); setDnsSt({ mode: String(r?.mode || ''), host: String(r?.host || ''), canWrite: !!r?.canWrite }); } catch { /* old app build */ }
+  }, [dnsPlugin]);
+  useEffect(() => {
+    if (!isAnd) return;
+    dnsRefresh();
+    let sub: { remove: () => void } | null = null;
+    CapApp.addListener('appStateChange', (st) => { if (st.isActive) dnsRefresh(); }).then((h) => { sub = h; }).catch(() => {});
+    return () => { sub?.remove(); };
+  }, [dnsRefresh]);
+  const dnsOn = !!dnsSt && dnsSt.mode === 'hostname' && !!info?.hostname && dnsSt.host.toLowerCase() === (info.hostname || '').toLowerCase();
+  async function dnsToggle() {
+    const host = info?.hostname || '';
+    if (!host) return;
+    if (!dnsSt?.canWrite) { setDnsSheet(true); return; }
+    setDnsBusy(true);
+    try { await (await dnsPlugin()).dnsSet({ host, on: !dnsOn }); say(dnsOn ? 'Private DNS: OFF (Automatic)' : 'Private DNS: ON'); }
+    catch { setDnsSheet(true); }
+    await dnsRefresh();
+    setDnsBusy(false);
+  }
+  async function dnsManual() {
+    await copy(info?.hostname || '', 'DNS copied. Open Private DNS, paste and save.');
+    try { await (await dnsPlugin()).openDnsSettings(); } catch { /* ignore */ }
+    setDnsSheet(false);
+  }
 
   async function wgConf(): Promise<string | null> {
     setWgMsg('');
@@ -489,11 +522,43 @@ export default function NativeApp({ onBack, onReseller }: { onBack?: () => void;
             <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--soft)] p-3 text-left">
               <div className="text-[11px] font-bold uppercase tracking-widest text-[var(--mut)]">Smart DNS</div>
               <div className="mt-1 break-all font-mono text-xs">{info.hostname}</div>
+              <div className={`mt-3 flex items-center justify-between gap-3 rounded-2xl border p-3 ${dnsOn ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-[var(--line)] bg-[var(--card)]'}`}>
+                <div className="min-w-0 text-left">
+                  <div className="text-[11px] font-bold uppercase tracking-widest text-[var(--mut)]">Private DNS</div>
+                  <div className={`text-sm font-black ${dnsOn ? 'text-emerald-500' : ''}`}>{dnsOn ? 'ON (Connected)' : 'OFF (Automatic)'}</div>
+                </div>
+                <button
+                  aria-label={dnsOn ? 'Turn Private DNS off' : 'Turn Private DNS on'}
+                  disabled={dnsBusy}
+                  onClick={() => { tap(); dnsToggle(); }}
+                  className={`relative h-9 w-16 shrink-0 rounded-full transition disabled:opacity-60 ${dnsOn ? 'bg-emerald-500' : 'bg-slate-400/60'}`}
+                ><span className={`absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all ${dnsOn ? 'left-8' : 'left-1'}`} /></button>
+              </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button className={ghost} onClick={() => copy(info.hostname || '', 'DNS hostname copied')}>Copy DNS</button>
-                <button className={primary} onClick={async () => { tap(); await copy(info.hostname || '', 'DNS copied. Open Private DNS, paste and save.'); try { const { registerPlugin } = await import('@capacitor/core'); await (registerPlugin('MaheNative') as any).openDnsSettings(); } catch { /* ignore */ } }}>Set DNS</button>
+                <button className={ghost} onClick={() => openLink('https://dnscheck.tools')}>Check DNS status</button>
               </div>
-              <div className="mt-2 text-[11px] text-[var(--mut)]">Set DNS copies it and opens Network settings → Private DNS → choose “provider hostname” → paste → Save.</div>
+              <div className="mt-2 text-[11px] text-[var(--mut)]">{dnsSt?.canWrite ? 'One tap switches Private DNS on or off.' : 'First time: tap the switch and follow the steps (or use Set DNS manually).'}</div>
+              {dnsSheet && (
+                <div className="fixed inset-0 z-[120] flex items-end bg-black/50" onClick={() => setDnsSheet(false)}>
+                  <div className="w-full rounded-t-3xl bg-[var(--card)] p-5 text-left shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                    <div className="text-base font-black">Turn on Private DNS</div>
+                    <div className="mt-1 text-xs text-[var(--mut)]">Android only lets an app switch Private DNS after a one-time permission. Choose one:</div>
+                    <div className="mt-3 rounded-2xl border border-[var(--line)] p-3">
+                      <div className="text-sm font-black">Option A: Set it now (works on every phone)</div>
+                      <div className="mt-1 text-xs text-[var(--mut)]">We copy your DNS and open Network settings. Open Private DNS → “provider hostname” → paste → Save.</div>
+                      <button className={`${primary} mt-2`} onClick={() => { tap(); dnsManual(); }}>Copy DNS and open settings</button>
+                    </div>
+                    <div className="mt-3 rounded-2xl border border-[var(--line)] p-3">
+                      <div className="text-sm font-black">Option B: One-tap switch (one-time setup with a PC)</div>
+                      <div className="mt-1 text-xs text-[var(--mut)]">Turn on USB debugging, connect to a PC, run this command once, then reopen the app:</div>
+                      <div className="mt-2 break-all rounded-xl bg-[var(--soft)] p-2 font-mono text-[11px]">adb shell pm grant com.mahehub.app android.permission.WRITE_SECURE_SETTINGS</div>
+                      <button className={`${ghost} mt-2`} onClick={() => copy('adb shell pm grant com.mahehub.app android.permission.WRITE_SECURE_SETTINGS', 'Command copied')}>Copy command</button>
+                    </div>
+                    <button className={`${ghost} mt-3`} onClick={() => setDnsSheet(false)}>Close</button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -208,6 +208,54 @@ public class MaheNativePlugin extends Plugin {
         }).start();
     }
 
+    private boolean hasSecure() {
+        return getContext().checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    // Reads the phone's Private DNS settings (works without any permission).
+    @PluginMethod
+    public void dnsStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            android.content.ContentResolver cr = getContext().getContentResolver();
+            String mode = android.provider.Settings.Global.getString(cr, "private_dns_mode");
+            String host = android.provider.Settings.Global.getString(cr, "private_dns_specifier");
+            r.put("mode", mode == null ? "" : mode);
+            r.put("host", host == null ? "" : host);
+            r.put("canWrite", hasSecure());
+        } catch (Throwable e) {
+            r.put("mode", "");
+            r.put("host", "");
+            r.put("canWrite", false);
+        }
+        call.resolve(r);
+    }
+
+    // ON: hostname mode + our hostname. OFF: back to Automatic (opportunistic). Needs WRITE_SECURE_SETTINGS.
+    @PluginMethod
+    public void dnsSet(PluginCall call) {
+        String host = call.getString("host", "");
+        boolean on = !Boolean.FALSE.equals(call.getBoolean("on", true));
+        if (!hasSecure()) { call.reject("no_permission"); return; }
+        try {
+            android.content.ContentResolver cr = getContext().getContentResolver();
+            if (on) {
+                if (host == null || host.length() == 0) { call.reject("no_host"); return; }
+                android.provider.Settings.Global.putString(cr, "private_dns_specifier", host);
+                android.provider.Settings.Global.putString(cr, "private_dns_mode", "hostname");
+            } else {
+                android.provider.Settings.Global.putString(cr, "private_dns_mode", "opportunistic");
+            }
+            JSObject r = new JSObject();
+            r.put("ok", true);
+            call.resolve(r);
+        } catch (SecurityException e) {
+            call.reject("no_permission");
+        } catch (Throwable e) {
+            call.reject("failed: " + e.getMessage());
+        }
+    }
+
     @PluginMethod
     public void openDnsSettings(PluginCall call) {
         try {
@@ -251,3 +299,13 @@ if 'com.wireguard.android:tunnel' not in g:
         g = g.replace('android {', "android {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n        coreLibraryDesugaringEnabled true\n    }", 1)
     open(gp, 'w', encoding='utf-8').write(g)
 print('wireguard tunnel dependency added')
+
+# --- Private DNS ON/OFF: WRITE_SECURE_SETTINGS is declared; it is only granted if the customer allows it once (ADB). The app works without it (it opens the system Private DNS screen instead).
+mp = 'android/app/src/main/AndroidManifest.xml'
+m = open(mp, encoding='utf-8').read()
+if 'WRITE_SECURE_SETTINGS' not in m:
+    if 'xmlns:tools=' not in m:
+        m = m.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"', '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"', 1)
+    m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />\n</manifest>', 1)
+    open(mp, 'w', encoding='utf-8').write(m)
+print('private dns permission declared')
